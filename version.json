@@ -104,7 +104,7 @@
     },
     {
       "label": "Tri Pointee Clean",
-      "script": "https://raw.githubusercontent.com/vaibhavg123/illustrator-scripts/main/jsx/tri_fp_cleaner.jsx"
+      "script": "https://raw.githubusercontent.com/vaibhavg123/illustrator-scripts/main/jsx/RenameTexts.jsx"
     }
   ]
 }
