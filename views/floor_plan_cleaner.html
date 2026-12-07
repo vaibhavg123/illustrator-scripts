@@ -1,9 +1,27 @@
 <!-- views/floor_plan_cleaner.html -->
 <div class="fplc-wrap">
     <div class="action-btn-row" style="margin-top:10px;">
-        <button type="button" class="tool-btn secondary" data-jsx="jsx/create.jsx">Clean Layers</button>
-        <button type="button" class="tool-btn secondary" data-jsx="jsx/create.jsx">Clean Layers</button>
+        <h4>Legacy IFP Scripts</h4>
+
+        <div style="margin-bottom:10px;">
+            <button type="button" class="tool-btn secondary" style="width:100%;" data-jsx="jsx/rename_texts.jsx">
+                Rename Texts
+            </button>
+            <p style="font-size:11px; color:#9fb0c3; margin:5px 0 0 0; line-height:1.4;">
+                <b>How to use:</b> Select all Texts and the Click <b>"Rename Texts"</b>.
+            </p>
+        </div>
+
+        <div style="border-top:1px solid rgba(255,255,255,0.1); padding-top:10px;">
+            <button type="button" class="tool-btn secondary" style="width:100%;" data-jsx="jsx/clean_layers.jsx">
+                Clean Layers
+            </button>
+            <p style="font-size:11px; color:#9fb0c3; margin:5px 0 0 0; line-height:1.4;">
+                <b>What it's used for:</b> Clean All layers by keeping only options IDs
+            </p>
+        </div>
     </div>
+
     <!-- Header -->
     <div class="fplc-header">
         <div class="fplc-title-block">
