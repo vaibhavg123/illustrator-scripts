@@ -449,7 +449,6 @@ PRIMARY BATH =&gt; MASTER/nBATH</textarea>
 .fplc-compact-select { width: auto !important; min-width: 105px; margin: 0 !important; padding: 4px 7px !important; font-size: 11px !important; }
 .fplc-summary-line { font-size: 10px; color: #9fb0c3; margin-top: 6px; }
 
-/* single scrollable tab row instead of a wrapping block */
 .fplc-tabs {
     position: sticky; top: 52px; z-index: 19;
     display: flex; flex-wrap: nowrap; gap: 4px; background: #1b1e24; overflow-x: auto;
@@ -679,6 +678,13 @@ PRIMARY BATH =&gt; MASTER/nBATH</textarea>
         checkedRules: []
     };
 
+    var INITIAL_DEFAULTS = {
+        optPatterns: $("fplcOptPatterns") ? $("fplcOptPatterns").value : "",
+        wrapTexts: $("fplcWrapTexts") ? $("fplcWrapTexts").value : "",
+        junkExact: $("fplcJunkExact") ? $("fplcJunkExact").value : "",
+        junkRegex: $("fplcJunkRegex") ? $("fplcJunkRegex").value : ""
+    };
+
     function $(id) { return document.getElementById(id); }
 
     function safeLog(msg, type) {
@@ -699,14 +705,14 @@ PRIMARY BATH =&gt; MASTER/nBATH</textarea>
         statusTimer = setTimeout(function () { el.style.display = "none"; }, 5000);
     }
 
-    // Every host call goes through here. If the host returns nothing ("Completed (no return value)"),
-    // the JSX also wrote its reply to FloorPlanLabelCleaner_result.json in the user-data folder; we read that.
     var reqCounter = 0;
 
     function resultFilePath() {
         try {
+            if (typeof CSInterface === "undefined" || typeof SystemPath === "undefined") return null;
             var cs = new CSInterface();
             var p = cs.getSystemPath(SystemPath.USER_DATA);
+            if (!p) return null;
             p = decodeURI(String(p)).replace(/^file:\/\/\//, "");
             if (!/^[A-Za-z]:/.test(p) && p.charAt(0) !== "/") p = "/" + p;
             return p.replace(/\\/g, "/") + "/FloorPlanLabelCleaner_result.json";
@@ -736,17 +742,18 @@ PRIMARY BATH =&gt; MASTER/nBATH</textarea>
         else { done(""); }
     }
 
-    function runJsx(payload, cb, label) {
+    function runJsx(payload, cb, label, scriptPath) {
         if (!window.VGTools || typeof window.VGTools.runScript !== "function") {
             showStatus("Host bridge (VGTools) not available - cannot talk to Illustrator.", "error");
             return false;
         }
+        var targetScript = scriptPath || JSX_PATH;
         var id = "r" + (++reqCounter) + "_" + new Date().getTime();
-        payload.reqId = id;
-        window.VGTools.runScript(JSX_PATH, payload, function (raw) {
+        if (payload && typeof payload === "object") payload.reqId = id;
+        window.VGTools.runScript(targetScript, payload, function (raw) {
             if (looksLikeReply(raw)) { if (cb) cb(raw); return; }
             readResultFile(id, function (txt) {
-                if (!txt) showStatus((label || "Script") + " -> no reply from Illustrator (host returned nothing and no result file was found).", "error");
+                if (!txt && !cb) showStatus((label || "Script") + " -> completed.", "info");
                 if (cb) cb(txt);
             }, 0);
         }, label);
@@ -780,7 +787,22 @@ PRIMARY BATH =&gt; MASTER/nBATH</textarea>
         return String(el.value || "").split(/\r?\n/).map(function (s) { return s.trim(); }).filter(Boolean);
     }
 
-    // debounce so typing in textareas doesn't rebuild the whole payload on every key
+    // Legacy IFP script buttons
+    var legacyBtns = document.querySelectorAll(".fplc-wrap [data-jsx]");
+    for (var lb = 0; lb < legacyBtns.length; lb++) {
+        (function (btn) {
+            btn.addEventListener("click", function () {
+                var jsxFile = btn.getAttribute("data-jsx");
+                var title = String(btn.textContent || jsxFile || "Legacy Script").trim();
+                runJsx({ _fromHtmlUi: true, action: "runLegacy" }, function (raw) {
+                    var parsed = parseReply(raw);
+                    if (parsed && parsed.ok === false) safeLog(title + " -> " + (parsed.error || "Failed."), "error");
+                    else safeLog(title + " -> " + ((parsed && parsed.message) || "Sent to Illustrator."), "success");
+                }, title, jsxFile);
+            });
+        })(legacyBtns[lb]);
+    }
+
     var saveTimer = null;
     function saveToLocalStorage() {
         if (restoring) return;
@@ -820,7 +842,6 @@ PRIMARY BATH =&gt; MASTER/nBATH</textarea>
     }
     $("fplcRunSet").addEventListener("change", updateStyleSummary);
 
-    // FIX: imported/old settings could miss keys and crash renderStyleRows - always merge over defaults
     function mergeStyleSets(src) {
         var out = JSON.parse(JSON.stringify(DEFAULT_STYLES));
         if (!src || typeof src !== "object") return out;
@@ -894,6 +915,11 @@ PRIMARY BATH =&gt; MASTER/nBATH</textarea>
         var countEl = $("fplcRuleCount");
         var filterVal = String(($("fplcRuleFilter") || {}).value || "").trim().toLowerCase();
         if (!box) return;
+
+        // Prune any checkedRule references no longer in stateUi.rules
+        stateUi.checkedRules = stateUi.checkedRules.filter(function (item) {
+            return stateUi.rules.indexOf(item) !== -1;
+        });
 
         box.innerHTML = "";
         var shown = 0;
@@ -969,9 +995,11 @@ PRIMARY BATH =&gt; MASTER/nBATH</textarea>
             delBtn.className = "log-btn fplc-rule-del";
             delBtn.textContent = "✕";
             delBtn.title = "Delete rule";
-            (function (idx) {
+            (function (idx, ruleObj) {
                 delBtn.onclick = function (e) {
                     if (e && e.stopPropagation) e.stopPropagation();
+                    var chkAt = stateUi.checkedRules.indexOf(ruleObj);
+                    if (chkAt !== -1) stateUi.checkedRules.splice(chkAt, 1);
                     stateUi.rules.splice(idx, 1);
                     if (stateUi.editingRuleIdx === idx) clearRuleForm();
                     else {
@@ -980,7 +1008,7 @@ PRIMARY BATH =&gt; MASTER/nBATH</textarea>
                     }
                     saveToLocalStorage();
                 };
-            })(i);
+            })(i, r);
 
             card.appendChild(cbWrap);
             card.appendChild(mainCol);
@@ -1008,6 +1036,9 @@ PRIMARY BATH =&gt; MASTER/nBATH</textarea>
         var keys = rawKeys.split(",").map(function (k) { return k.trim(); }).filter(Boolean);
         var entry = { cat: cat, text: finalText, keys: keys, exact: exact };
         if (stateUi.editingRuleIdx >= 0 && stateUi.editingRuleIdx < stateUi.rules.length) {
+            var oldObj = stateUi.rules[stateUi.editingRuleIdx];
+            var chkAt = stateUi.checkedRules.indexOf(oldObj);
+            if (chkAt !== -1) stateUi.checkedRules[chkAt] = entry;
             stateUi.rules[stateUi.editingRuleIdx] = entry;
         } else {
             stateUi.rules.push(entry);
@@ -1030,6 +1061,7 @@ PRIMARY BATH =&gt; MASTER/nBATH</textarea>
     };
     $("fplcBtnResetRules").onclick = function () {
         stateUi.rules = buildDefaultRules();
+        stateUi.checkedRules = [];
         clearRuleForm();
         saveToLocalStorage();
     };
@@ -1192,7 +1224,6 @@ PRIMARY BATH =&gt; MASTER/nBATH</textarea>
     };
 
     // ---------- Layers ----------
-    // prompt() is blocked in CEP panels, so renaming happens in the name field (double-click focuses it).
     function renderLayersList() {
         var box = $("fplcLayersList");
         if (!box) return;
@@ -1298,7 +1329,6 @@ PRIMARY BATH =&gt; MASTER/nBATH</textarea>
         layerCall({ _fromHtmlUi: true, layerOp: { idx: stateUi.selectedLayerIdx, op: "toggleLocked" } }, "Lock / Unlock Layer");
     };
 
-    // Selection Only: warn straight away if nothing is selected in Illustrator
     $("fplcScopeSelect").addEventListener("change", function () {
         if (this.value !== "selection") return;
         runJsx({ _fromHtmlUi: true, action: "selectionInfo" }, function (raw) {
@@ -1312,7 +1342,11 @@ PRIMARY BATH =&gt; MASTER/nBATH</textarea>
     var ggPicker = $("fplcGgColorPicker");
     var ggHex = $("fplcGgColor");
 
-    function currentGgSet() { return stateUi.ggSets[stateUi.activeGgIdx] || stateUi.ggSets[0]; }
+    function currentGgSet() {
+        if (!Array.isArray(stateUi.ggSets) || !stateUi.ggSets.length) stateUi.ggSets = defaultGgSets();
+        if (stateUi.activeGgIdx < 0 || stateUi.activeGgIdx >= stateUi.ggSets.length) stateUi.activeGgIdx = 0;
+        return stateUi.ggSets[stateUi.activeGgIdx];
+    }
 
     function setPartEditMode(idx) {
         stateUi.editingPartIdx = idx;
@@ -1329,6 +1363,7 @@ PRIMARY BATH =&gt; MASTER/nBATH</textarea>
         if (unitHint) unitHint.textContent = unitVal;
         if (!sel || !partsBox) return;
 
+        var curSet = currentGgSet();
         sel.innerHTML = "";
         for (var i = 0; i < stateUi.ggSets.length; i++) {
             var opt = document.createElement("option");
@@ -1336,10 +1371,8 @@ PRIMARY BATH =&gt; MASTER/nBATH</textarea>
             opt.textContent = stateUi.ggSets[i].name + " (" + toHex(stateUi.ggSets[i].color) + ")";
             sel.appendChild(opt);
         }
-        if (stateUi.activeGgIdx >= stateUi.ggSets.length) stateUi.activeGgIdx = 0;
         sel.value = stateUi.activeGgIdx;
 
-        var curSet = currentGgSet();
         var hex = toHex(curSet.color);
         ggHex.value = hex;
         ggPicker.value = hex.toLowerCase();
@@ -1365,7 +1398,6 @@ PRIMARY BATH =&gt; MASTER/nBATH</textarea>
                     $("fplcGgW").focus();
                 };
                 row.onclick = startEdit;
-                row.ondblclick = startEdit;
             })(p, curSet.items[p]);
 
             var rmBtn = document.createElement("button");
@@ -1579,7 +1611,7 @@ PRIMARY BATH =&gt; MASTER/nBATH</textarea>
             }
             if (Array.isArray(data.rules)) {
                 var good = sanitizeRules(data.rules);
-                if (good.length) { stateUi.rules = good; stateUi.editingRuleIdx = -1; syncRuleFormButton(); renderRules(); }
+                if (good.length) { stateUi.rules = good; stateUi.editingRuleIdx = -1; stateUi.checkedRules = []; syncRuleFormButton(); renderRules(); }
             }
             if (data.styleSets && typeof data.styleSets === "object") { stateUi.styleSets = mergeStyleSets(data.styleSets); renderStyleRows(); }
             if (Array.isArray(data.optPatterns)) setValue("fplcOptPatterns", data.optPatterns.join("\n"));
@@ -1765,17 +1797,82 @@ PRIMARY BATH =&gt; MASTER/nBATH</textarea>
     };
 
     $("fplcBtnResetAll").onclick = function () {
-        try { localStorage.removeItem(LOCAL_STORAGE_KEY); } catch (e) {}
-        stateUi.rules = buildDefaultRules();
-        stateUi.styleSets = JSON.parse(JSON.stringify(DEFAULT_STYLES));
-        stateUi.ggSets = defaultGgSets();
-        stateUi.activeGgIdx = 0;
-        setPartEditMode(-1);
-        clearRuleForm();
-        renderStyleRows();
-        renderGgSets();
-        safeLog("Floor Plan Cleaner -> Reset rules, styles and group sets to defaults.", "info");
-        saveToLocalStorage();
+        restoring = true;
+        try {
+            try { localStorage.removeItem(LOCAL_STORAGE_KEY); } catch (e) {}
+            stateUi.rules = buildDefaultRules();
+            stateUi.styleSets = JSON.parse(JSON.stringify(DEFAULT_STYLES));
+            stateUi.ggSets = defaultGgSets();
+            stateUi.activeGgIdx = 0;
+            stateUi.checkedRules = [];
+            setPartEditMode(-1);
+
+            setValue("fplcScopeSelect", "document");
+            setValue("fplcRunSet", "standard");
+            setValue("fplcEditStyleSet", "standard");
+            setChecked("fplcRestyle", true);
+            setChecked("fplcUpDn", true);
+            setChecked("fplcWrap", true);
+            setChecked("fplcJunk", true);
+            setChecked("fplcLoose", true);
+            setChecked("fplcOpt", false);
+            setChecked("fplcAllLines", false); setChecked("fplcAllLinesTab", false);
+            setChecked("fplcDashed", false); setChecked("fplcDashEnabled", false);
+            setChecked("fplcArrows", false); setChecked("fplcArrowsTab", false);
+            setChecked("fplcGroupGfx", false);
+            setChecked("fplcCapLayers", false); setChecked("fplcUnivCapLayers", false);
+            setChecked("fplcCapText", false); setChecked("fplcUnivCapText", false);
+            setChecked("fplcReport", true);
+            setChecked("fplcReportItems", false);
+            setChecked("fplcDryRun", false);
+
+            setValue("fplcOptPatterns", INITIAL_DEFAULTS.optPatterns);
+            setValue("fplcWrapTexts", INITIAL_DEFAULTS.wrapTexts);
+            setValue("fplcJunkExact", INITIAL_DEFAULTS.junkExact);
+            setValue("fplcJunkRegex", INITIAL_DEFAULTS.junkRegex);
+
+            setChecked("fplcDashWeightOn", true);
+            setChecked("fplcDashSpaceOn", true);
+            setChecked("fplcDashColorOn", true);
+            setChecked("fplcDashSelect", true);
+            setValue("fplcDashWeight", "0.5");
+            setValue("fplcDashLen", "3");
+            setValue("fplcDashSpace", "2");
+
+            setChecked("fplcAllWeightOn", true);
+            setValue("fplcAllWeight", "0.5");
+            setChecked("fplcAllColorOn", true);
+            allHex.value = "#000000";
+            allPicker.value = "#000000";
+            setChecked("fplcAllSkipDashed", false);
+            setChecked("fplcAllSelect", false);
+
+            setChecked("fplcArrowTri", true);
+            setValue("fplcArrowTriMax", "24");
+            setValue("fplcArrowKw", "arrow");
+            setChecked("fplcArrowGlyph", true);
+
+            setChecked("fplcUnivLayerSub", true);
+            setValue("fplcUnivTextMode", "upper");
+            setChecked("fplcUnivSelectTexts", false);
+
+            setValue("fplcGgUnit", "in");
+            setValue("fplcGgTol", "0.05");
+            setValue("fplcGgGap", "2.0");
+            setChecked("fplcGgRot", false);
+            setChecked("fplcGgVis", false);
+            setChecked("fplcGgReqAll", true);
+            setChecked("fplcGgApplyCol", true);
+
+            clearRuleForm();
+            renderStyleRows();
+            renderGgSets();
+            updateStyleSummary();
+        } finally {
+            restoring = false;
+        }
+        safeLog("Floor Plan Cleaner -> Reset all settings, rules, styles and group sets to defaults.", "info");
+        saveNow();
     };
 
     $("fplcBtnExportJson").onclick = function () {
