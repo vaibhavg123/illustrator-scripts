@@ -14,7 +14,7 @@
         backgroundColor: "#FFF3D6",
         strokeColor: "#000000",
 
-        padding: 5,
+        padding: 1,
         strokeWidth: 1
     };
 
