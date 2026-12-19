@@ -256,14 +256,24 @@ var __VG_RESULT__ = (function () {
     app.userInteractionLevel = oldUI;
     try { app.redraw(); } catch (e) {}
 
+    var highlightedCount = CFG.DRY_RUN ? 0 : changed;
+    var summary =
+        (cancelled ? "CANCELLED: " : "") +
+        (CFG.DRY_RUN ? "[DRY RUN] " : "") +
+        "Checked " + segs.length + " line(s), " + pairs + " overlap pair(s), " +
+        "highlighted " + highlightedCount + " in red" +
+        (skippedLocked ? " (" + skippedLocked + " locked skipped)" : "") +
+        (failed ? " (" + failed + " failed)" : "") + ".";
+
     return toJson({
-        ok: true,
+        ok: !cancelled,
         cancelled: cancelled,
         dryRun: CFG.DRY_RUN,
+        message: summary,
         checked: segs.length,
         pairs: pairs,
         flagged: nFlag,
-        highlighted: CFG.DRY_RUN ? 0 : changed,
+        highlighted: highlightedCount,
         failed: failed,
         skippedLocked: skippedLocked
     });
