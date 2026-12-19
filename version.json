@@ -35,6 +35,11 @@
       "html": "views/south_west_cleaner.html"
     },
     {
+      "id": "new_builder",
+      "label": "📐 New Builder Standards",
+      "html": "views/new_builder.html"
+    },
+    {
       "id": "artboard_organizer",
       "label": "⚙️ Artboard Layout Organizer",
       "html": "views/artboard_organizer.html"
