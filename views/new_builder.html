@@ -1,7 +1,28 @@
 <!-- views/layer_organizer.html -->
 <div class="custom-card" id="loPanelRoot">
+    <!-- Quick Filter Input -->
+    <div style="margin-bottom:12px; position:relative;">
+        <input
+            type="search"
+            id="loToolSearch"
+            placeholder="Filter tools by name or description... (Press / to focus, Esc to clear)"
+            aria-label="Filter tools"
+            style="width:100%; padding:7px 28px 7px 10px; font-size:12px; background:#0d141d; color:#e6edf5; border:1px solid #2a3b4f; border-radius:6px; outline:none; box-sizing:border-box;"
+        />
+        <button
+            type="button"
+            id="loToolSearchClear"
+            title="Clear filter (Esc)"
+            aria-label="Clear filter"
+            style="display:none; position:absolute; right:6px; top:50%; transform:translateY(-50%); background:none; border:none; color:#9fb0c3; font-size:15px; line-height:1; cursor:pointer; padding:2px 4px;"
+        >&times;</button>
+        <p id="loToolSearchEmpty" style="display:none; font-size:11px; color:#fbbf24; margin:6px 0 0 0;">
+            No matching tools found.
+        </p>
+    </div>
+
     <!-- Rename Texts -->
-    <div style="margin-bottom:10px;">
+    <div class="lo-tool-item" style="margin-bottom:10px;">
         <button type="button" class="tool-btn secondary" style="width:100%;"
                 data-jsx="jsx/RenameTexts.jsx">
             Rename Texts
@@ -12,7 +33,7 @@
     </div>
 
     <!-- Highlight Overlapping Lines (Live) -->
-    <div style="margin-bottom:10px;">
+    <div class="lo-tool-item" style="margin-bottom:10px;">
         <button type="button" class="tool-btn secondary" style="width:100%;"
                 data-jsx="jsx/Plan_Highlight_Overlaps.jsx"
                 data-dry-run="false">
@@ -24,7 +45,7 @@
     </div>
 
     <!-- Highlight Overlapping Lines (Dry Run) -->
-    <div style="margin-bottom:10px;">
+    <div class="lo-tool-item" style="margin-bottom:10px;">
         <button type="button" class="tool-btn secondary" style="width:100%;"
                 data-jsx="jsx/Plan_Highlight_Overlaps.jsx"
                 data-dry-run="true">
@@ -36,7 +57,7 @@
     </div>
 
     <!-- Convert Dashes -->
-    <div style="margin-bottom:10px;">
+    <div class="lo-tool-item" style="margin-bottom:10px;">
         <button type="button" class="tool-btn secondary" style="width:100%;"
                 data-jsx="jsx/convert_dash.jsx">
             Convert Dashes (3-2)
@@ -47,7 +68,7 @@
     </div>
 
     <!-- Fill to Centerline -->
-    <div style="margin-bottom:10px;">
+    <div class="lo-tool-item" style="margin-bottom:10px;">
         <button type="button" class="tool-btn secondary" style="width:100%;"
                 data-jsx="jsx/fill_to_line.jsx">
             Fill to Centerline
@@ -58,7 +79,7 @@
     </div>
 
     <!-- Organize & Sort Texts (Live) -->
-    <div style="margin-bottom:10px;">
+    <div class="lo-tool-item" style="margin-bottom:10px;">
         <button type="button" class="tool-btn secondary" style="width:100%;"
                 data-jsx="jsx/text_organizer.jsx"
                 data-dry-run="false">
@@ -70,7 +91,7 @@
     </div>
 
     <!-- Organize & Sort Texts (Dry Run) -->
-    <div style="margin-bottom:10px;">
+    <div class="lo-tool-item" style="margin-bottom:10px;">
         <button type="button" class="tool-btn secondary" style="width:100%;"
                 data-jsx="jsx/text_organizer.jsx"
                 data-dry-run="true">
@@ -149,10 +170,110 @@
         return null;
     }
 
+    function isEditableTarget(el) {
+        if (!el) return false;
+        var tag = (el.tagName || "").toLowerCase();
+        return tag === "input" || tag === "textarea" || tag === "select" || !!el.isContentEditable;
+    }
+
+    function bindToolFilter(container) {
+        var root = container || document;
+        var input = root.querySelector("#loToolSearch");
+        var clearBtn = root.querySelector("#loToolSearchClear");
+        var emptyMsg = root.querySelector("#loToolSearchEmpty");
+        if (!input) return;
+
+        var buttons = root.querySelectorAll("button[data-jsx]");
+        var items = [];
+        for (var i = 0; i < buttons.length; i++) {
+            var btn = buttons[i];
+            var card = btn.closest(".lo-tool-item") || btn.parentElement;
+            var descEl = getStatusEl(btn);
+            var hay = [
+                btn.innerText || "",
+                btn.getAttribute("data-jsx") || "",
+                descEl ? descEl.textContent : ""
+            ].join(" ").toLowerCase();
+            items.push({ card: card, hay: hay });
+        }
+
+        function applyFilter() {
+            var q = (input.value || "").trim().toLowerCase();
+            var tokens = q ? q.split(/\s+/) : [];
+            var visibleCount = 0;
+
+            if (clearBtn) {
+                clearBtn.style.display = q ? "block" : "none";
+            }
+
+            for (var i = 0; i < items.length; i++) {
+                var item = items[i];
+                var match = true;
+                for (var t = 0; t < tokens.length; t++) {
+                    if (item.hay.indexOf(tokens[t]) === -1) {
+                        match = false;
+                        break;
+                    }
+                }
+                if (item.card) {
+                    item.card.style.display = match ? "" : "none";
+                }
+                if (match) visibleCount++;
+            }
+
+            if (emptyMsg) {
+                emptyMsg.style.display = (q && visibleCount === 0) ? "block" : "none";
+            }
+        }
+
+        function clearFilter(returnFocus) {
+            input.value = "";
+            applyFilter();
+            if (returnFocus) {
+                input.blur();
+            }
+        }
+
+        input.addEventListener("input", applyFilter);
+        input.addEventListener("search", applyFilter);
+
+        input.addEventListener("keydown", function (e) {
+            if (e.key === "Escape" || e.keyCode === 27) {
+                e.preventDefault();
+                e.stopPropagation();
+                clearFilter(true);
+            }
+        });
+
+        if (clearBtn) {
+            clearBtn.addEventListener("click", function () {
+                clearFilter(false);
+                input.focus();
+            });
+        }
+
+        if (!root.dataset.filterShortcutBound) {
+            root.dataset.filterShortcutBound = "true";
+            document.addEventListener("keydown", function (e) {
+                if (e.defaultPrevented) return;
+                var isSlash = (e.key === "/" && !e.ctrlKey && !e.metaKey && !e.altKey);
+                var isModK = ((e.key === "k" || e.key === "K") && (e.ctrlKey || e.metaKey) && !e.altKey);
+
+                if ((isSlash || isModK) && !isEditableTarget(e.target)) {
+                    e.preventDefault();
+                    input.focus();
+                    input.select();
+                }
+            });
+        }
+    }
+
     function bindJsxButtons(container, getPayload) {
         var root = container || document;
         if (root.dataset.jsxBound === "true") return;
         root.dataset.jsxBound = "true";
+
+        bindToolFilter(root);
 
         root.addEventListener("click", function (e) {
             var btn = e.target.closest("button[data-jsx]");
