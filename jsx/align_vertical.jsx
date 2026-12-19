@@ -27,17 +27,39 @@
                 }
             } catch (e1) {}
             try {
-                // ExtendScript fallback for simple JSON-like payloads
                 return eval("(" + s + ")");
             } catch (e2) {}
         }
         return null;
     }
 
+    function pushSpacingCandidates(obj, candidates) {
+        if (!obj || typeof obj !== "object") return;
+        if (typeof obj.verticalSpacingPt !== "undefined") {
+            candidates.push({ val: obj.verticalSpacingPt, label: "Vertical Spacing Input" });
+        }
+        if (typeof obj.spacingPt !== "undefined") {
+            candidates.push({ val: obj.spacingPt, label: "Vertical Spacing Input" });
+        }
+        if (typeof obj.panelInput !== "undefined") {
+            candidates.push({ val: obj.panelInput, label: "Vertical Spacing Input" });
+        }
+        if (typeof obj.spacing !== "undefined") {
+            candidates.push({ val: obj.spacing, label: "Vertical Spacing Input" });
+        }
+        if (obj.align && typeof obj.align === "object") {
+            if (typeof obj.align.verticalSpacingPt !== "undefined") {
+                candidates.push({ val: obj.align.verticalSpacingPt, label: "Vertical Spacing Input" });
+            }
+            if (typeof obj.align.spacingPt !== "undefined") {
+                candidates.push({ val: obj.align.spacingPt, label: "Vertical Spacing Input" });
+            }
+        }
+    }
+
     function extractSpacing() {
         var candidates = [];
 
-        // Check global / host-injected payload objects or JSON strings
         var payloadNames = ["VG_PAYLOAD", "panelPayload", "vgPayload", "scriptPayload", "payload", "inputPayload"];
         for (var i = 0; i < payloadNames.length; i++) {
             var name = payloadNames[i];
@@ -52,29 +74,21 @@
                     obj = parseJsonSafe(eval(name));
                 } catch (e2) {}
             }
-            if (obj && typeof obj === "object") {
-                if (typeof obj.spacingPt !== "undefined") candidates.push({ val: obj.spacingPt, label: "Panel Input" });
-                if (typeof obj.panelInput !== "undefined") candidates.push({ val: obj.panelInput, label: "Panel Input" });
-                if (typeof obj.spacing !== "undefined") candidates.push({ val: obj.spacing, label: "Panel Input" });
-                if (obj.align && typeof obj.align.spacingPt !== "undefined") {
-                    candidates.push({ val: obj.align.spacingPt, label: "Panel Input" });
-                }
-            }
+            pushSpacingCandidates(obj, candidates);
         }
 
-        // Direct scalar variables if passed directly
-        var directNames = ["spacingPt", "panelInput", "alignSpacing"];
+        var directNames = ["verticalSpacingPt", "spacingPt", "panelInput", "alignSpacing"];
         for (var j = 0; j < directNames.length; j++) {
             var dName = directNames[j];
             try {
                 if (typeof $.global !== "undefined" && typeof $.global[dName] !== "undefined") {
-                    candidates.push({ val: $.global[dName], label: "Panel Input" });
+                    candidates.push({ val: $.global[dName], label: "Vertical Spacing Input" });
                 }
             } catch (e1) {}
             try {
                 var dVal = eval(dName);
                 if (typeof dVal !== "undefined") {
-                    candidates.push({ val: dVal, label: "Panel Input" });
+                    candidates.push({ val: dVal, label: "Vertical Spacing Input" });
                 }
             } catch (e2) {}
         }
@@ -83,7 +97,7 @@
             var c = candidates[k];
             if (c.val === null || typeof c.val === "undefined") continue;
             var str = trimStr(c.val);
-            if (!str) continue;
+            if (!str || str === "-" || str === ".") continue;
             var num = Number(str);
             if (!isNaN(num) && isFinite(num)) {
                 return {
@@ -123,6 +137,22 @@
             ',"log":[' + escapedLines.join(",") + ']}';
     }
 
+    function isItemUsable(item) {
+        if (!item || typeof item.translate !== "function") return false;
+        try {
+            if (item.locked || item.hidden) return false;
+            if (item.layer && (item.layer.locked || !item.layer.visible)) return false;
+            var b = item.visibleBounds;
+            if (!b || b.length < 4) return false;
+            for (var i = 0; i < 4; i++) {
+                if (typeof b[i] !== "number" || isNaN(b[i]) || !isFinite(b[i])) return false;
+            }
+            return true;
+        } catch (e) {
+            return false;
+        }
+    }
+
     if (app.documents.length === 0) {
         var noDocMsg = "No active Illustrator document open.";
         return sendPanelResponse(false, noDocMsg, [noDocMsg, "Open a document and select at least 2 objects."]);
@@ -136,13 +166,14 @@
         return sendPanelResponse(false, selMsg, [selMsg]);
     }
 
-    var spInfo = extractSpacing();
-    var spacing = spInfo.spacing;
-    var spacingSource = spInfo.source;
-
     var objects = [];
+    var skippedCount = 0;
     for (var i = 0; i < sel.length; i++) {
         var item = sel[i];
+        if (!isItemUsable(item)) {
+            skippedCount++;
+            continue;
+        }
         var b = item.visibleBounds; // [left, top, right, bottom]
         objects.push({
             item: item,
@@ -152,14 +183,30 @@
         });
     }
 
+    if (objects.length < 2) {
+        var usableMsg = "At least TWO unlocked, visible objects are required to align vertically.";
+        return sendPanelResponse(false, usableMsg, [
+            usableMsg,
+            "Selected items: " + sel.length + ", skipped locked/hidden/invalid: " + skippedCount
+        ]);
+    }
+
+    var spInfo = extractSpacing();
+    var spacing = spInfo.spacing;
+    var spacingSource = spInfo.source;
+
     // Sort top-to-bottom (Illustrator Y increases upward)
     objects.sort(function (a, b) {
-        return b.bounds[1] - a.bounds[1];
+        if (b.bounds[1] !== a.bounds[1]) {
+            return b.bounds[1] - a.bounds[1];
+        }
+        return a.bounds[0] - b.bounds[0];
     });
 
     var baseObj = objects[0];
     var targetCenterX = (baseObj.bounds[0] + baseObj.bounds[2]) / 2;
     var currentBottomY = baseObj.bounds[3];
+    var alignedCount = 1;
 
     for (var idx = 1; idx < objects.length; idx++) {
         var currObj = objects[idx];
@@ -171,18 +218,27 @@
         var targetTopY = currentBottomY - spacing;
         var shiftY = targetTopY - b[1];
 
-        currObj.item.translate(shiftX, shiftY);
-
-        var updatedBounds = currObj.item.visibleBounds;
-        currentBottomY = updatedBounds[3];
+        if (isFinite(shiftX) && isFinite(shiftY)) {
+            currObj.item.translate(shiftX, shiftY);
+            alignedCount++;
+            var updatedBounds = currObj.item.visibleBounds;
+            if (updatedBounds && updatedBounds.length >= 4 && isFinite(updatedBounds[3])) {
+                currentBottomY = updatedBounds[3];
+            } else {
+                currentBottomY = currentBottomY - spacing - currObj.height;
+            }
+        }
     }
 
-    var successMsg = "Aligned " + objects.length + " objects vertically (" + spacing + " pt).";
+    var successMsg = "Aligned " + alignedCount + " objects vertically (" + spacing + " pt).";
     var logs = [
-        "Objects aligned: " + objects.length,
+        "Objects aligned: " + alignedCount,
         "Applied spacing: " + spacing + " pt",
         "Source: " + spacingSource
     ];
+    if (skippedCount > 0) {
+        logs.push("Skipped locked/hidden items: " + skippedCount);
+    }
 
     return sendPanelResponse(true, successMsg, logs);
 })();
