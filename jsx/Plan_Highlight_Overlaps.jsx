@@ -1,10 +1,9 @@
 #target illustrator
 /*
   Plan_Highlight_Overlaps.jsx (Panel-compatible)
-  Returns JSON summary to VGTools.runScript callback instead of blocking alerts.
+  Evaluates to a JSON string at top level for VGTools.runScript.
 */
-(function () {
-    // ExtendScript safe JSON serializer (Illustrator/ExtendScript may lack native JSON)
+var __VG_RESULT__ = (function () {
     function toJson(obj) {
         if (typeof JSON !== "undefined" && JSON && typeof JSON.stringify === "function") {
             return JSON.stringify(obj);
@@ -36,11 +35,10 @@
         return "null";
     }
 
-    // Optional payload passed from HTML via VGTools.runScript
     var payload = {};
     try {
         if (typeof __VG_PAYLOAD__ !== "undefined" && __VG_PAYLOAD__) {
-            payload = __VG_PAYLOAD__;
+            payload = (typeof __VG_PAYLOAD__ === "string") ? eval("(" + __VG_PAYLOAD__ + ")") : __VG_PAYLOAD__;
         } else if (typeof arguments !== "undefined" && arguments.length > 0 && arguments[0]) {
             payload = (typeof arguments[0] === "string") ? eval("(" + arguments[0] + ")") : arguments[0];
         }
@@ -270,3 +268,4 @@
         skippedLocked: skippedLocked
     });
 })();
+__VG_RESULT__;
