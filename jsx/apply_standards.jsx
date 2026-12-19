@@ -15,6 +15,10 @@
         return String(v === undefined || v === null ? "" : v).replace(/^\s+|\s+$/g, "");
     }
 
+    function normalizeToken(s) {
+        return String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    }
+
     function jsonEscape(str) {
         return String(str)
             .replace(/\\/g, "\\\\")
@@ -67,26 +71,27 @@
         var candidates = [];
 
         if (payloadObj && typeof payloadObj === "object") {
-            if (typeof payloadObj.spacingPt !== "undefined") candidates.push({ val: payloadObj.spacingPt, label: "Panel Input" });
-            if (typeof payloadObj.panelInput !== "undefined") candidates.push({ val: payloadObj.panelInput, label: "Panel Input" });
-            if (typeof payloadObj.spacing !== "undefined") candidates.push({ val: payloadObj.spacing, label: "Panel Input" });
+            if (typeof payloadObj.verticalSpacingPt !== "undefined") candidates.push({ val: payloadObj.verticalSpacingPt, label: "Vertical Spacing Input" });
+            if (typeof payloadObj.spacingPt !== "undefined") candidates.push({ val: payloadObj.spacingPt, label: "Vertical Spacing Input" });
+            if (typeof payloadObj.panelInput !== "undefined") candidates.push({ val: payloadObj.panelInput, label: "Vertical Spacing Input" });
+            if (typeof payloadObj.spacing !== "undefined") candidates.push({ val: payloadObj.spacing, label: "Vertical Spacing Input" });
             if (payloadObj.align && typeof payloadObj.align.spacingPt !== "undefined") {
-                candidates.push({ val: payloadObj.align.spacingPt, label: "Panel Input" });
+                candidates.push({ val: payloadObj.align.spacingPt, label: "Vertical Spacing Input" });
             }
         }
 
-        var directNames = ["spacingPt", "panelInput", "alignSpacing"];
+        var directNames = ["verticalSpacingPt", "spacingPt", "panelInput", "alignSpacing"];
         for (var j = 0; j < directNames.length; j++) {
             var dName = directNames[j];
             try {
                 if (typeof $.global !== "undefined" && typeof $.global[dName] !== "undefined") {
-                    candidates.push({ val: $.global[dName], label: "Panel Input" });
+                    candidates.push({ val: $.global[dName], label: "Vertical Spacing Input" });
                 }
             } catch (e1) {}
             try {
                 var dVal = eval(dName);
                 if (typeof dVal !== "undefined") {
-                    candidates.push({ val: dVal, label: "Panel Input" });
+                    candidates.push({ val: dVal, label: "Vertical Spacing Input" });
                 }
             } catch (e2) {}
         }
@@ -95,7 +100,7 @@
             var c = candidates[k];
             if (c.val === null || typeof c.val === "undefined") continue;
             var str = trimStr(c.val);
-            if (!str) continue;
+            if (!str || str === "-" || str === ".") continue;
             var num = Number(str);
             if (!isNaN(num) && isFinite(num)) {
                 return {
@@ -128,10 +133,10 @@
     }
 
     var specs = [
-        pickSpec("rooms", "Room Names", 10, "Arial"),
-        pickSpec("dimensions", "Dimensions", 8, "Arial"),
-        pickSpec("ceiling", "Ceiling Height", 6, "Arial"),
-        pickSpec("small", "Small", 5, "Arial")
+        pickSpec("rooms", "Room Names", 10, "Garamond"),
+        pickSpec("dimensions", "Dimensions", 8, "Garamond"),
+        pickSpec("ceiling", "Ceiling Height", 6, "Garamond"),
+        pickSpec("small", "Small", 5, "Garamond")
     ];
 
     function findLayer(layers, name) {
@@ -159,36 +164,87 @@
     }
 
     function resolveTextFont(fontName) {
-        var target = trimStr(fontName) || "Arial";
-        var lower = target.toLowerCase();
-        var candidates = [
-            target,
-            target.replace(/\s+/g, "") + "-Regular",
-            target.replace(/\s+/g, "") + "MT",
-            target.replace(/\s+/g, "")
+        var raw = trimStr(fontName) || "Garamond";
+        var compact = raw.replace(/\s+/g, "");
+        var normTarget = normalizeToken(raw);
+
+        var directCandidates = [
+            raw,
+            compact,
+            compact + "-Regular",
+            compact + "Pro-Regular",
+            compact + "MT",
+            "A" + compact + "Pro-Regular",
+            "Adobe" + compact + "Pro-Regular"
         ];
 
-        for (var c = 0; c < candidates.length; c++) {
+        for (var c = 0; c < directCandidates.length; c++) {
             try {
-                var tfnt = app.textFonts.getByName(candidates[c]);
-                if (tfnt) return tfnt;
-            } catch (e1) {}
+                var directFont = app.textFonts.getByName(directCandidates[c]);
+                if (directFont) return directFont;
+            } catch (eDirect) {}
         }
+
+        var bestFont = null;
+        var bestScore = -1;
 
         for (var i = 0; i < app.textFonts.length; i++) {
             var f = app.textFonts[i];
             try {
-                var nm = String(f.name || "").toLowerCase();
-                var fam = String(f.family || "").toLowerCase();
-                if (nm === lower || fam === lower || nm.indexOf(lower) === 0 || fam.indexOf(lower) === 0) {
-                    return f;
+                var psName = String(f.name || "");
+                var famName = String(f.family || "");
+                var styleName = String(f.style || "");
+
+                var nPs = normalizeToken(psName);
+                var nFam = normalizeToken(famName);
+                var nStyle = normalizeToken(styleName);
+                var nFull = normalizeToken(famName + styleName);
+
+                var score = 0;
+                var isRegularStyle = (nStyle === "regular" || nStyle === "roman" || nStyle === "book" || nStyle === "");
+
+                if (nPs === normTarget || nFull === normTarget) {
+                    score = 100;
+                } else if (nFam === normTarget) {
+                    score = isRegularStyle ? 95 : 80;
+                } else if (nFam.indexOf(normTarget) === 0 || nPs.indexOf(normTarget) === 0) {
+                    score = isRegularStyle ? 75 : 60;
+                } else if (nFam.indexOf(normTarget) !== -1 || nPs.indexOf(normTarget) !== -1) {
+                    score = isRegularStyle ? 55 : 40;
                 }
-            } catch (e2) {}
+
+                if (score > bestScore) {
+                    bestScore = score;
+                    bestFont = f;
+                }
+            } catch (eScan) {}
         }
-        return null;
+
+        return (bestScore >= 40) ? bestFont : null;
     }
 
-    // Snapshot selection and layer states before modifying layers
+    function applyFontAndSize(tf, fontObj, sizePt) {
+        var appliedFont = false;
+        tf.textRange.characterAttributes.size = sizePt;
+
+        if (fontObj) {
+            try {
+                tf.textRange.characterAttributes.textFont = fontObj;
+                appliedFont = true;
+            } catch (eRange) {}
+
+            try {
+                for (var p = 0; p < tf.paragraphs.length; p++) {
+                    tf.paragraphs[p].characterAttributes.size = sizePt;
+                    tf.paragraphs[p].characterAttributes.textFont = fontObj;
+                    appliedFont = true;
+                }
+            } catch (ePara) {}
+        }
+
+        return appliedFont;
+    }
+
     var initialSelection = [];
     if (doc.selection && doc.selection.length > 0) {
         for (var initIdx = 0; initIdx < doc.selection.length; initIdx++) {
@@ -249,17 +305,8 @@
                 tf.selected = true;
 
                 var oldPos = tf.position;
-                tf.textRange.characterAttributes.size = sp.sizePt;
-
-                if (fontObj) {
-                    try {
-                        tf.textRange.characterAttributes.textFont = fontObj;
-                    } catch (eFont) {
-                        fontWarnings++;
-                    }
-                } else {
-                    fontWarnings++;
-                }
+                var okFont = applyFontAndSize(tf, fontObj, sp.sizePt);
+                if (!okFont) fontWarnings++;
 
                 tf.position = oldPos;
                 if (wasLocked) tf.locked = true;
@@ -269,14 +316,15 @@
 
         totalUpdated += updatedInLayer;
         var detail = sp.layerName + ": selected " + frames.length + ", updated " + updatedInLayer +
-            " -> " + sp.sizePt + "pt, " + (fontObj ? fontObj.name : sp.fontName);
-        if (fontWarnings > 0 && !fontObj) {
-            detail += " [font fallback: " + sp.fontName + " not matched]";
+            " -> " + sp.sizePt + "pt, font=" + (fontObj ? fontObj.name : sp.fontName);
+        if (!fontObj) {
+            detail += " [font not found: " + sp.fontName + "]";
+        } else if (fontWarnings > 0) {
+            detail += " [font warning on " + fontWarnings + " frame(s)]";
         }
         logLines.push(detail);
     }
 
-    // Restore selection and run vertical alignment on selected objects (if 2+ selected)
     doc.selection = null;
     var validSelected = [];
     for (var r = 0; r < initialSelection.length; r++) {
@@ -298,7 +346,7 @@
         var objects = [];
         for (var i = 0; i < validSelected.length; i++) {
             var item = validSelected[i];
-            var b = item.visibleBounds; // [left, top, right, bottom]
+            var b = item.visibleBounds;
             objects.push({
                 item: item,
                 bounds: b,
@@ -307,7 +355,6 @@
             });
         }
 
-        // Sort top-to-bottom (Illustrator Y increases upward)
         objects.sort(function (a, b) {
             return b.bounds[1] - a.bounds[1];
         });
@@ -324,7 +371,7 @@
             var shiftX = targetCenterX - currCenterX;
 
             var targetTopY = currentBottomY - spacing;
-            var shiftY = targetTopY - cb[1];
+            var shiftY = targetTopY - b[1];
 
             currObj.item.translate(shiftX, shiftY);
 
@@ -337,6 +384,10 @@
     } else {
         logLines.push("Vertical align: skipped (select at least 2 objects; spacing=" + spacing + " pt, " + spacingSource + ")");
     }
+
+    try {
+        app.redraw();
+    } catch (eRedraw) {}
 
     restoreLayers();
 
