@@ -7,6 +7,14 @@
         return String(v === undefined || v === null ? "" : v).replace(/^\s+|\s+$/g, "");
     }
 
+    function jsonEscape(str) {
+        return String(str)
+            .replace(/\\/g, "\\\\")
+            .replace(/"/g, '\\"')
+            .replace(/\r/g, "\\r")
+            .replace(/\n/g, "\\n");
+    }
+
     function parseJsonSafe(raw) {
         if (!raw) return null;
         if (typeof raw === "object") return raw;
@@ -34,13 +42,15 @@
         for (var i = 0; i < payloadNames.length; i++) {
             var name = payloadNames[i];
             var obj = null;
-            if (typeof $.global[name] !== "undefined") {
-                obj = parseJsonSafe($.global[name]);
-            }
+            try {
+                if (typeof $.global !== "undefined" && typeof $.global[name] !== "undefined") {
+                    obj = parseJsonSafe($.global[name]);
+                }
+            } catch (e1) {}
             if (!obj) {
                 try {
                     obj = parseJsonSafe(eval(name));
-                } catch (e) {}
+                } catch (e2) {}
             }
             if (obj && typeof obj === "object") {
                 if (typeof obj.spacingPt !== "undefined") candidates.push({ val: obj.spacingPt, label: "Panel Input" });
@@ -56,9 +66,11 @@
         var directNames = ["spacingPt", "panelInput", "alignSpacing"];
         for (var j = 0; j < directNames.length; j++) {
             var dName = directNames[j];
-            if (typeof $.global[dName] !== "undefined") {
-                candidates.push({ val: $.global[dName], label: "Panel Input" });
-            }
+            try {
+                if (typeof $.global !== "undefined" && typeof $.global[dName] !== "undefined") {
+                    candidates.push({ val: $.global[dName], label: "Panel Input" });
+                }
+            } catch (e1) {}
             try {
                 var dVal = eval(dName);
                 if (typeof dVal !== "undefined") {
@@ -87,40 +99,41 @@
         };
     }
 
-    function sendResponse(isOk, message, logLines, useAlertFallback) {
+    function sendPanelResponse(isOk, message, logLines) {
+        var lines = (logLines && logLines.length) ? logLines : [message];
         var payloadObj = {
             ok: !!isOk,
             message: message,
-            log: logLines || [message]
+            summary: message,
+            log: lines
         };
-
-        if (useAlertFallback) {
-            alert(message);
-        }
 
         if (typeof JSON !== "undefined" && typeof JSON.stringify === "function") {
             return JSON.stringify(payloadObj);
         }
-        return '{"ok":' + (isOk ? "true" : "false") + ',"message":"' + String(message).replace(/"/g, '\\"') + '"}';
+
+        var escapedLines = [];
+        for (var i = 0; i < lines.length; i++) {
+            escapedLines.push('"' + jsonEscape(lines[i]) + '"');
+        }
+
+        return '{"ok":' + (isOk ? "true" : "false") +
+            ',"message":"' + jsonEscape(message) + '"' +
+            ',"summary":"' + jsonEscape(message) + '"' +
+            ',"log":[' + escapedLines.join(",") + ']}';
     }
 
-    var isPanelCall = false;
-    try {
-        if (typeof $.global.VG_PAYLOAD !== "undefined" || typeof $.global.panelPayload !== "undefined" || typeof $.global.vgPayload !== "undefined") {
-            isPanelCall = true;
-        }
-    } catch (e0) {}
-
     if (app.documents.length === 0) {
-        return sendResponse(false, "No active Illustrator document open.", ["Open a document and select at least 2 objects."], !isPanelCall);
+        var noDocMsg = "No active Illustrator document open.";
+        return sendPanelResponse(false, noDocMsg, [noDocMsg, "Open a document and select at least 2 objects."]);
     }
 
     var doc = app.activeDocument;
     var sel = doc.selection;
 
     if (!sel || sel.length < 2) {
-        var msg = "Select at least TWO objects to align vertically.";
-        return sendResponse(false, msg, [msg], !isPanelCall);
+        var selMsg = "Select at least TWO objects to align vertically.";
+        return sendPanelResponse(false, selMsg, [selMsg]);
     }
 
     var spInfo = extractSpacing();
@@ -148,8 +161,8 @@
     var targetCenterX = (baseObj.bounds[0] + baseObj.bounds[2]) / 2;
     var currentBottomY = baseObj.bounds[3];
 
-    for (var i = 1; i < objects.length; i++) {
-        var currObj = objects[i];
+    for (var idx = 1; idx < objects.length; idx++) {
+        var currObj = objects[idx];
         var b = currObj.bounds;
 
         var currCenterX = (b[0] + b[2]) / 2;
@@ -164,12 +177,12 @@
         currentBottomY = updatedBounds[3];
     }
 
-    var summary = "Aligned " + objects.length + " objects vertically (" + spacing + " pt).";
+    var successMsg = "Aligned " + objects.length + " objects vertically (" + spacing + " pt).";
     var logs = [
         "Objects aligned: " + objects.length,
         "Applied spacing: " + spacing + " pt",
         "Source: " + spacingSource
     ];
 
-    return sendResponse(true, summary, logs, !isPanelCall);
+    return sendPanelResponse(true, successMsg, logs);
 })();
