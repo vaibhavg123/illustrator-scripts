@@ -1,55 +1,79 @@
 #target illustrator
 /*
-  Plan_Convert_Dashes.jsx   (v2 - detects ALL dashed lines)
-  ------------------------------------------------------------------
-  Finds lines that are drawn as many short separate pieces ("fake dashes")
-  - straight horizontal / vertical, diagonal, curved (ellipses, arcs, V shapes)
-  and replaces each one with ONE path that has a real stroke dash:
-        dash = 3 pt, gap = 2 pt          (change DASH / GAP below)
-
-  HOW A DASHED LINE IS RECOGNISED
-  - pieces are short (each piece <= MAX_PIECE_LEN) open paths with the same
-    stroke colour / weight / cap / join
-  - the end of one piece points at the start of the next piece
-    (direction continuity), mutual best match, gap between MIN_GAP and MAX_GAP
-  - pieces that already touch are treated as one dash
-  - the chain has at least MIN_DASHES dashes and the gaps are regular
-    (>= GAP_REGULAR_FRACTION of the gaps are within GAP_REGULARITY of the median gap)
-  - the new path copies colour, weight, cap, join and opacity of the first piece
-  - if the chain closes on itself (ellipse, rectangle outline) the new path is closed
-  Pieces that already have a real dash pattern are left alone.
-
-  WHERE IT LOOKS
-  - the layers listed in SOURCE_PREFIXES (created by Plan_Separate_Layers.jsx)
-  - if none of them exist (e.g. a raw .ai file) it offers to process ALL layers
-
-  NOTHING IS DELETED: original pieces move to a hidden layer
-  "Dashed Segments (original, hidden)"; the new lines go to
-  "Dashed Lines (converted 3-2)".   Hold SHIFT to cancel.
+  convert_dash.jsx (Panel-compatible)
+  Converts fake dashed lines (short open pieces) into real dashed strokes
+  and returns JSON summary instead of blocking alert()/confirm() popups.
 */
-(function () {
-    if (app.documents.length === 0) { alert("Open the file first."); return; }
+var __VG_RESULT__ = (function () {
+    function toJson(obj) {
+        if (typeof JSON !== "undefined" && JSON && typeof JSON.stringify === "function") {
+            return JSON.stringify(obj);
+        }
+        function esc(s) {
+            return String(s)
+                .replace(/\\/g, "\\\\")
+                .replace(/"/g, '\\"')
+                .replace(/\r/g, "\\r")
+                .replace(/\n/g, "\\n");
+        }
+        if (obj === null || obj === undefined) return "null";
+        if (typeof obj === "boolean" || typeof obj === "number") return String(obj);
+        if (typeof obj === "string") return '"' + esc(obj) + '"';
+        if (obj instanceof Array) {
+            var arr = [];
+            for (var i = 0; i < obj.length; i++) arr.push(toJson(obj[i]));
+            return "[" + arr.join(",") + "]";
+        }
+        if (typeof obj === "object") {
+            var pairs = [];
+            for (var k in obj) {
+                if (obj.hasOwnProperty(k) && typeof obj[k] !== "function") {
+                    pairs.push('"' + esc(k) + '":' + toJson(obj[k]));
+                }
+            }
+            return "{" + pairs.join(",") + "}";
+        }
+        return "null";
+    }
+
+    var payload = {};
+    try {
+        if (typeof __VG_PAYLOAD__ !== "undefined" && __VG_PAYLOAD__) {
+            payload = (typeof __VG_PAYLOAD__ === "string") ? eval("(" + __VG_PAYLOAD__ + ")") : __VG_PAYLOAD__;
+        } else if (typeof arguments !== "undefined" && arguments.length > 0 && arguments[0]) {
+            payload = (typeof arguments[0] === "string") ? eval("(" + arguments[0] + ")") : arguments[0];
+        }
+    } catch (e) {}
+
+    if (app.documents.length === 0) {
+        return toJson({ ok: false, error: "Open the file first." });
+    }
     var doc = app.activeDocument;
 
     var CFG = {
         DASH: 3,
         GAP: 2,
-        SOURCE_PREFIXES: ["PLAN - Dashed Lines (broken segments)", "PLAN - Interior Linework (thin)", "PLAN - Medium Lines", "MARKUP - Option Colors"],
-        MAX_PIECE_LEN: 15,       // longest single dash piece (pt, measured along the piece)
-        MIN_GAP: 0.3,            // smaller gaps = pieces touching (merged into one dash)
+        SOURCE_PREFIXES: [
+            "PLAN - Dashed Lines (broken segments)",
+            "PLAN - Interior Linework (thin)",
+            "PLAN - Medium Lines",
+            "MARKUP - Option Colors"
+        ],
+        MAX_PIECE_LEN: 15,
+        MIN_GAP: 0.3,
         MAX_GAP: 15,
         TOUCH_TOL: 0.02,
-        MIN_COS: 0.7,            // direction continuity (0.7 = within ~45 degrees)
-        MIN_DASHES: 3,           // at least this many dashes in a line
-        GAP_REGULARITY: 0.4,     // a gap is 'regular' if within this fraction of the median gap
-        GAP_REGULAR_FRACTION: 0.7, // share of gaps that must be regular
-        MAX_STROKE_WIDTH: 3
+        MIN_COS: 0.7,
+        MIN_DASHES: 3,
+        GAP_REGULARITY: 0.4,
+        GAP_REGULAR_FRACTION: 0.7,
+        MAX_STROKE_WIDTH: 3,
+        FALLBACK_ALL_LAYERS: (typeof payload.processAllLayers === "boolean") ? payload.processAllLayers : true
     };
     var NAME_NEW  = "Dashed Lines (converted 3-2)";
     var NAME_ORIG = "Dashed Segments (original, hidden)";
     var HID_SUFFIX = " (from hidden layer)";
 
-    // ---------- progress ----------
     var win = null, lbl = null, bar = null;
     function pInit() {
         try {
@@ -73,7 +97,6 @@
     function pCancel() { try { return ScriptUI.environment.keyboardState.shiftKey; } catch (e) { return false; } }
     function pClose() { if (win) { try { win.close(); } catch (e) {} win = null; } }
 
-    // ---------- helpers ----------
     function colorKey(c) {
         try {
             switch (c.typename) {
@@ -94,12 +117,16 @@
         return null;
     }
     function isOutputName(nm) {
-        var base = nm; if (base.length > HID_SUFFIX.length && base.substring(base.length - HID_SUFFIX.length) === HID_SUFFIX) base = base.substring(0, base.length - HID_SUFFIX.length);
-        return base === NAME_NEW || base === NAME_ORIG || base.indexOf("PLAN - Dashed Lines (converted") === 0 || base.indexOf("PLAN - Dashed Segments (original") === 0 ||
-               base.indexOf("PLAN - Curve Fragments (original") === 0;
+        var base = nm;
+        if (base.length > HID_SUFFIX.length && base.substring(base.length - HID_SUFFIX.length) === HID_SUFFIX) {
+            base = base.substring(0, base.length - HID_SUFFIX.length);
+        }
+        return base === NAME_NEW || base === NAME_ORIG ||
+            base.indexOf("PLAN - Dashed Lines (converted") === 0 ||
+            base.indexOf("PLAN - Dashed Segments (original") === 0 ||
+            base.indexOf("PLAN - Curve Fragments (original") === 0;
     }
 
-    // ---------- source layers ----------
     var srcs = [], i, j, k;
     for (i = 0; i < doc.layers.length; i++) {
         var nm = doc.layers[i].name;
@@ -108,9 +135,15 @@
             if (nm.indexOf(CFG.SOURCE_PREFIXES[j]) === 0) { srcs.push(doc.layers[i]); break; }
         }
     }
+    var usedFallbackAll = false;
     if (!srcs.length) {
-        if (!confirm("The sorted plan layers were not found.\nProcess ALL layers of this document instead?")) return;
-        for (i = 0; i < doc.layers.length; i++) { if (!isOutputName(doc.layers[i].name)) srcs.push(doc.layers[i]); }
+        if (!CFG.FALLBACK_ALL_LAYERS) {
+            return toJson({ ok: false, error: "Sorted plan layers were not found." });
+        }
+        usedFallbackAll = true;
+        for (i = 0; i < doc.layers.length; i++) {
+            if (!isOutputName(doc.layers[i].name)) srcs.push(doc.layers[i]);
+        }
     }
 
     var oldUI = app.userInteractionLevel;
@@ -138,10 +171,12 @@
         var hiddenTwin = (S.name.indexOf(HID_SUFFIX) !== -1) || !wasVisible;
         S.locked = false;
 
-        // ---------- collect short open pieces ----------
-        var items = S.pageItems, n = items.length, pieces = [], t0 = new Date().getTime(), dupIndex = {}, nDupPieces = 0;
+        var items = S.pageItems, n = items.length, pieces = [], t0 = new Date().getTime(), dupIndex = {};
         for (k = 0; k < n; k++) {
-            if ((k & 127) === 0) { pSet("Reading " + S.name.substring(0, 26), k, n, t0); if (pCancel()) { cancelled = true; break; } }
+            if ((k & 127) === 0) {
+                pSet("Reading " + S.name.substring(0, 26), k, n, t0);
+                if (pCancel()) { cancelled = true; break; }
+            }
             var it = items[k];
             try {
                 if (it.typename !== "PathItem") continue;
@@ -149,7 +184,7 @@
                 if (Math.abs(gbx[2] - gbx[0]) > CFG.MAX_PIECE_LEN || Math.abs(gbx[1] - gbx[3]) > CFG.MAX_PIECE_LEN) continue;
                 if (it.closed || !it.stroked || it.filled) continue;
                 if (it.strokeWidth > CFG.MAX_STROKE_WIDTH) continue;
-                if (it.strokeDashes && it.strokeDashes.length) continue;          // already really dashed
+                if (it.strokeDashes && it.strokeDashes.length) continue;
                 if (it.parent.typename !== "Layer") continue;
                 var pp = it.pathPoints, np0 = pp.length;
                 if (np0 < 2) continue;
@@ -160,18 +195,20 @@
                 var ta = outward(pts, false), tb = outward(pts, true);
                 if (!ta || !tb) continue;
                 var key = colorKey(it.strokeColor) + "|" + it.strokeWidth + "|" + it.strokeCap + "|" + it.strokeJoin;
-                // identical pieces drawn on top of each other count as ONE dash (the copies move along with it)
-                var fa = Math.round(pts[0][0] * 20) + "," + Math.round(pts[0][1] * 20), fb = Math.round(pts[np0 - 1][0] * 20) + "," + Math.round(pts[np0 - 1][1] * 20);
+                var fa = Math.round(pts[0][0] * 20) + "," + Math.round(pts[0][1] * 20);
+                var fb = Math.round(pts[np0 - 1][0] * 20) + "," + Math.round(pts[np0 - 1][1] * 20);
                 var dupKey = key + "|" + np0 + "|" + (fa < fb ? fa + ";" + fb : fb + ";" + fa);
-                if (dupIndex[dupKey]) { dupIndex[dupKey].dups.push(it); nDupPieces++; continue; }
-                pieces.push({ it: it, dups: [], pts: pts, len: len, key: key,
-                              end: [[pts[0][0], pts[0][1]], [pts[np0 - 1][0], pts[np0 - 1][1]]], tan: [ta, tb] });
+                if (dupIndex[dupKey]) { dupIndex[dupKey].dups.push(it); continue; }
+                pieces.push({
+                    it: it, dups: [], pts: pts, len: len, key: key,
+                    end: [[pts[0][0], pts[0][1]], [pts[np0 - 1][0], pts[np0 - 1][1]]],
+                    tan: [ta, tb]
+                });
                 dupIndex[dupKey] = pieces[pieces.length - 1];
             } catch (e) {}
         }
-        if (cancelled) break;
+        if (cancelled) { S.visible = wasVisible; S.locked = wasLocked; break; }
 
-        // ---------- endpoint grid + mutual best partners ----------
         pText("Matching pieces...");
         var G = Math.max(CFG.MAX_GAP, 4), grid = {};
         for (i = 0; i < pieces.length; i++) {
@@ -217,7 +254,6 @@
             if (back && back.j === ii && back.e2 === ee) links[bk] = { j: bb.j, e2: bb.e2 };
         }
 
-        // ---------- chains ----------
         var visited = {}, chains = [];
         for (i = 0; i < pieces.length; i++) {
             if (visited[i]) continue;
@@ -235,7 +271,6 @@
                 visited[lk.j] = true; chain.unshift([lk.j, 1 - lk.e2]); cur = lk.j + ":" + (1 - lk.e2);
             }
             if (chain.length < 2) continue;
-            // dashes = pieces separated by real gaps; test gap regularity
             var gaps = [], z;
             for (z = 1; z < chain.length; z++) {
                 var ea0 = pieces[chain[z - 1][0]].end[1 - chain[z - 1][1]], eb0 = pieces[chain[z][0]].end[chain[z][1]];
@@ -246,21 +281,23 @@
                 var gc = dist(ec, es); if (gc >= CFG.MIN_GAP) gaps.push(gc);
             }
             if (gaps.length < 2 || gaps.length + 1 < CFG.MIN_DASHES) continue;
-            // regular gaps: at least GAP_REGULAR_FRACTION of the gaps must be close to the median gap
-            // (one or two odd gaps, e.g. where another line crosses, are tolerated)
             var sorted = gaps.slice(0).sort(function (a, b3) { return a - b3; });
             var median = sorted[Math.floor(sorted.length / 2)], okCount = 0;
-            for (z = 0; z < gaps.length; z++) { if (Math.abs(gaps[z] - median) <= CFG.GAP_REGULARITY * median + 0.3) okCount++; }
+            for (z = 0; z < gaps.length; z++) {
+                if (Math.abs(gaps[z] - median) <= CFG.GAP_REGULARITY * median + 0.3) okCount++;
+            }
             if (okCount < CFG.GAP_REGULAR_FRACTION * gaps.length) continue;
             chains.push({ list: chain, closed: closed });
         }
 
-        // ---------- build dashed paths ----------
-        if (!chains.length) { continue; }
+        if (!chains.length) { S.visible = wasVisible; S.locked = wasLocked; continue; }
         var OL = outLayers(hiddenTwin, S), tb0 = new Date().getTime();
         S.visible = true;
         for (var ci = 0; ci < chains.length; ci++) {
-            if ((ci & 15) === 0) { pSet("Converting", ci, chains.length, tb0); if (pCancel()) { cancelled = true; break; } }
+            if ((ci & 15) === 0) {
+                pSet("Converting", ci, chains.length, tb0);
+                if (pCancel()) { cancelled = true; break; }
+            }
             var ch = chains[ci], ref = pieces[ch.list[0][0]].it;
             try {
                 var all = [], cj;
@@ -270,11 +307,16 @@
                     for (z = 0; z < cnt; z++) { var ptx = ppx[z]; arr.push({ a: ptx.anchor, l: ptx.leftDirection, r: ptx.rightDirection }); }
                     if (rev) { arr.reverse(); for (z = 0; z < arr.length; z++) { var tmp = arr[z].l; arr[z].l = arr[z].r; arr[z].r = tmp; } }
                     for (z = 0; z < arr.length; z++) {
-                        if (z === 0 && all.length && dist(all[all.length - 1].a, arr[0].a) <= CFG.TOUCH_TOL) { all[all.length - 1].r = arr[0].r; }
-                        else { all.push(arr[z]); }
+                        if (z === 0 && all.length && dist(all[all.length - 1].a, arr[0].a) <= CFG.TOUCH_TOL) {
+                            all[all.length - 1].r = arr[0].r;
+                        } else {
+                            all.push(arr[z]);
+                        }
                     }
                 }
-                if (ch.closed && all.length > 2 && dist(all[all.length - 1].a, all[0].a) <= CFG.TOUCH_TOL) { all[0].l = all[all.length - 1].l; all.pop(); }
+                if (ch.closed && all.length > 2 && dist(all[all.length - 1].a, all[0].a) <= CFG.TOUCH_TOL) {
+                    all[0].l = all[all.length - 1].l; all.pop();
+                }
                 var np = S.pathItems.add();
                 for (z = 0; z < all.length; z++) {
                     var npt = np.pathPoints.add();
@@ -295,7 +337,13 @@
                     for (dd = 0; dd < mv.length; dd++) {
                         var oi = mv[dd];
                         try { oi.move(OL.orig, ElementPlacement.PLACEATBEGINNING); }
-                        catch (e) { try { var lk0 = oi.locked; oi.locked = false; oi.move(OL.orig, ElementPlacement.PLACEATBEGINNING); oi.locked = lk0; } catch (e2) { totFail++; } }
+                        catch (e) {
+                            try {
+                                var lk0 = oi.locked; oi.locked = false;
+                                oi.move(OL.orig, ElementPlacement.PLACEATBEGINNING);
+                                oi.locked = lk0;
+                            } catch (e2) { totFail++; }
+                        }
                     }
                     totPieces += mv.length - 1;
                 }
@@ -308,8 +356,28 @@
     for (var h = 0; h < toHide.length; h++) { try { toHide[h].visible = false; } catch (e) {} }
     pClose();
     app.userInteractionLevel = oldUI;
-    app.redraw();
-    alert((cancelled ? "CANCELLED.\n" : "Done.\n") + "Converted " + totPieces + " broken pieces into " + totLines + " dashed lines (" + totClosed + " closed)." +
-          "\nDash " + CFG.DASH + " pt / gap " + CFG.GAP + " pt.\nOriginal pieces are kept on the hidden layer \"" + NAME_ORIG + "\"." +
-          (totFail ? "\n" + totFail + " items could not be processed." : ""));
+    try { app.redraw(); } catch (e) {}
+
+    var summary =
+        (cancelled ? "CANCELLED: " : "") +
+        "Converted " + totPieces + " piece(s) into " + totLines + " dashed line(s) (" + totClosed + " closed), " +
+        "dash " + CFG.DASH + " pt / gap " + CFG.GAP + " pt" +
+        (usedFallbackAll ? " [processed all layers]" : "") +
+        (totFail ? " (" + totFail + " failed)" : "") + ".";
+
+    return toJson({
+        ok: !cancelled,
+        cancelled: cancelled,
+        message: summary,
+        stats: {
+            pieces: totPieces,
+            lines: totLines,
+            closed: totClosed,
+            dash: CFG.DASH,
+            gap: CFG.GAP,
+            failed: totFail,
+            processedAllLayers: usedFallbackAll
+        }
+    });
 })();
+__VG_RESULT__;
