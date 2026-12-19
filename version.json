@@ -1,6 +1,6 @@
 {
-  "version": "2.0.0",
-  "lastUpdated": "2026-12-07 7:30 IST",
+  "version": "3.0.0",
+  "lastUpdated": "2026-12-19 7:30 IST",
   "interval": 18000000,
   "defaultView": "home",
   "views": [
@@ -18,6 +18,21 @@
       "id": "pu_floor_plan_cleaner",
       "label": "📐 Pulte Standards",
       "html": "views/pu_floor_plan_cleaner.html"
+    },
+    {
+      "id": "shea_cleaner",
+      "label": "📐 Shea Standards",
+      "html": "views/shea_cleaner.html"
+    },
+    {
+      "id": "drhorton_cleaner",
+      "label": "📐 DR Horton Standards",
+      "html": "views/drhorton_cleaner.html"
+    },
+    {
+      "id": "south_west_cleaner",
+      "label": "📐 SouthWest Standards",
+      "html": "views/south_west_cleaner.html"
     },
     {
       "id": "artboard_organizer",
