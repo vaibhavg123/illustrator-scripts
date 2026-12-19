@@ -1,414 +1,218 @@
 #target illustrator
+/*
+  Plan_Highlight_Overlaps.jsx
+  ------------------------------------------------------------------
+  Finds straight lines that lie ON TOP OF each other (same line, overlapping
+  range) and highlights them with a RED stroke:
 
-function makeRGBColor(r, g, b) {
-    var c = new RGBColor();
-    c.red = r;
-    c.green = g;
-    c.blue = b;
-    return c;
-}
+    * a short line lying on a longer line      -> the SHORT line turns red,
+                                                   the LONG line stays as it is
+    * identical / duplicate lines stacked      -> all copies except the bottom
+      one turn red (the bottom one stays as it is)
+    * partly overlapping lines of similar length -> the shorter one (or, if equal,
+      the one on top) turns red
 
-function dist(a, b) {
-    var dx = b[0] - a[0];
-    var dy = b[1] - a[1];
-    return Math.sqrt(dx * dx + dy * dy);
-}
+  Only the stroke colour of the highlighted lines is changed (to red).
+  Optionally the highlighted lines are brought to the front of their layer so
+  the red is not hidden under the line it overlaps (BRING_TO_FRONT).
 
-function getSegKey(a1, a2) {
-    function r(v) { return Math.round(v * 100000) / 100000; }
-    var x1 = r(a1[0]), y1 = r(a1[1]);
-    var x2 = r(a2[0]), y2 = r(a2[1]);
-    if (x1 < x2 || (x1 === x2 && y1 <= y2)) {
-        return x1 + "," + y1 + "-" + x2 + "," + y2;
-    }
-    return x2 + "," + y2 + "-" + x1 + "," + y1;
-}
+  Works on straight lines: 2-point lines at any angle and horizontal /
+  vertical lines (even if they have extra collinear points).
+  Hidden and locked layers, hidden items and guides are skipped.
 
-function pointToSegmentDist(p, a, b) {
-    var vx = b[0] - a[0];
-    var vy = b[1] - a[1];
-    var wx = p[0] - a[0];
-    var wy = p[1] - a[1];
-    var lenSq = vx * vx + vy * vy;
-    if (lenSq === 0) return dist(p, a);
-    var t = (wx * vx + wy * vy) / lenSq;
-    if (t < 0) t = 0;
-    else if (t > 1) t = 1;
-    var projX = a[0] + t * vx;
-    var projY = a[1] + t * vy;
-    var dx = p[0] - projX;
-    var dy = p[1] - projY;
-    return Math.sqrt(dx * dx + dy * dy);
-}
-
-function isTrueNearOverlap(a1, b1, len1, a2, b2, len2, tol) {
-    if (len1 <= 0 || len2 <= 0) return false;
-
-    // Quick bounding-box reject before segment distance math
-    var minA1X = Math.min(a1[0], b1[0]) - tol;
-    var maxA1X = Math.max(a1[0], b1[0]) + tol;
-    var minA2X = Math.min(a2[0], b2[0]);
-    var maxA2X = Math.max(a2[0], b2[0]);
-    if (maxA1X < minA2X || minA1X > maxA2X) return false;
-
-    var minA1Y = Math.min(a1[1], b1[1]) - tol;
-    var maxA1Y = Math.max(a1[1], b1[1]) + tol;
-    var minA2Y = Math.min(a2[1], b2[1]);
-    var maxA2Y = Math.max(a2[1], b2[1]);
-    if (maxA1Y < minA2Y || minA1Y > maxA2Y) return false;
-
-    var dA = pointToSegmentDist(a1, a2, b2);
-    var dB = pointToSegmentDist(b1, a2, b2);
-    if (dA > tol || dB > tol) return false;
-
-    var ux1 = (b1[0] - a1[0]) / len1;
-    var uy1 = (b1[1] - a1[1]) / len1;
-    var ux2 = (b2[0] - a2[0]) / len2;
-    var uy2 = (b2[1] - a2[1]) / len2;
-    var dot = Math.abs(ux1 * ux2 + uy1 * uy2);
-    if (dot < 0.985) return false;
-
-    var projA = ((a1[0] - a2[0]) * ux2 + (a1[1] - a2[1]) * uy2);
-    var projB = ((b1[0] - a2[0]) * ux2 + (b1[1] - a2[1]) * uy2);
-    var minP = Math.min(projA, projB);
-    var maxP = Math.max(projA, projB);
-
-    var overlapStart = Math.max(0, minP);
-    var overlapEnd = Math.min(len2, maxP);
-    return (overlapEnd - overlapStart) > 0;
-}
-
-function getBoxGridKeys(minX, minY, maxX, maxY, cellSize, pad) {
-    var gxMin = Math.floor((minX - pad) / cellSize);
-    var gxMax = Math.floor((maxX + pad) / cellSize);
-    var gyMin = Math.floor((minY - pad) / cellSize);
-    var gyMax = Math.floor((maxY + pad) / cellSize);
-
-    var spanX = gxMax - gxMin;
-    var spanY = gyMax - gyMin;
-    if (spanX * spanY > 300) {
-        return getBoxGridKeys(minX, minY, minX, minY, cellSize, pad)
-            .concat(getBoxGridKeys(maxX, maxY, maxX, maxY, cellSize, pad));
-    }
-
-    var keys = [];
-    for (var gx = gxMin; gx <= gxMax; gx++) {
-        for (var gy = gyMin; gy <= gyMax; gy++) {
-            keys.push(gx + ":" + gy);
-        }
-    }
-    return keys;
-}
-
-function addEntryToGrid(gridBuckets, entryIdx, minX, minY, maxX, maxY, cellSize) {
-    var keys = getBoxGridKeys(minX, minY, maxX, maxY, cellSize, 0);
-    for (var i = 0; i < keys.length; i++) {
-        var k = keys[i];
-        if (!gridBuckets[k]) gridBuckets[k] = [];
-        gridBuckets[k].push(entryIdx);
-    }
-}
-
-function isLayerUsable(layer) {
-    var cur = layer;
-    while (cur && cur.typename === "Layer") {
-        if (!cur.visible || cur.locked) return false;
-        cur = cur.parent;
-    }
-    return true;
-}
-
-function collectLayerSegmentsFast(layer) {
-    var segs = [];
-    var paths = layer.pathItems;
-    var pLen = paths.length;
-
-    for (var i = 0; i < pLen; i++) {
-        var p = paths[i];
-        if (!p || p.guides || p.clipping || p.hidden || p.locked) continue;
-
-        try {
-            var pts = p.pathPoints;
-            var count = pts ? pts.length : 0;
-            if (count < 2) continue;
-
-            var segCount = p.closed ? count : count - 1;
-            for (var s = 0; s < segCount; s++) {
-                var iNext = (s + 1) % count;
-                var a1 = pts[s].anchor;
-                var a2 = pts[iNext].anchor;
-                var len = dist(a1, a2);
-                if (len === 0) continue;
-
-                segs.push({
-                    path: p,
-                    a1: a1,
-                    a2: a2,
-                    len: len,
-                    minX: Math.min(a1[0], a2[0]),
-                    maxX: Math.max(a1[0], a2[0]),
-                    minY: Math.min(a1[1], a2[1]),
-                    maxY: Math.max(a1[1], a2[1]),
-                    key: getSegKey(a1, a2)
-                });
-            }
-        } catch (e) {}
-    }
-
-    return segs;
-}
-
-function checkOverlappingLinesMultiPass() {
-    if (app.documents.length === 0) {
-        alert("No document open.");
-        return;
-    }
-
+  Run with DRY_RUN = true first to only count.   Hold SHIFT to cancel.
+  Tip: Edit > Undo (Ctrl/Cmd+Z) reverts the highlighting; work on a copy.
+*/
+(function () {
+    if (app.documents.length === 0) { alert("Open the file first."); return; }
     var doc = app.activeDocument;
 
-    var win = new Window('dialog', 'Overlapping Line Checker (Multi-Pass Fast)');
-    win.orientation = 'column';
-    win.alignChildren = ['fill', 'top'];
-    win.spacing = 10;
-    win.margins = 15;
-
-    var typeGroup = win.add('group');
-    typeGroup.add('statictext', undefined, 'Drawing Type:');
-    var typeDropdown = typeGroup.add('dropdownlist', undefined, ['CAD / DXF Imports', 'Technical drawings', 'Rough / hand-drawn']);
-    typeDropdown.selection = 0;
-    typeDropdown.preferredSize.width = 190;
-
-    var tolGroup = win.add('group');
-    tolGroup.add('statictext', undefined, 'Tolerance:');
-    var tolInput = tolGroup.add('edittext', undefined, '0.001');
-    tolInput.characters = 10;
-
-    var passGroup = win.add('group');
-    passGroup.add('statictext', undefined, 'Scan Passes:');
-    var passDropdown = passGroup.add('dropdownlist', undefined, [
-        '2 Passes (Exact Hash -> Near Overlap)',
-        '3 Passes (Exact -> Tight Near -> Loose Near)'
-    ]);
-    passDropdown.selection = 0;
-    passDropdown.preferredSize.width = 240;
-
-    var noteText = win.add('statictext', undefined, 'Skips hidden & locked layers/items. Scans each layer in passes.');
-
-    var layerStatusText = win.add('statictext', undefined, 'Layer: -');
-    var passStatusText = win.add('statictext', undefined, 'Pass: -');
-    var progressText = win.add('statictext', undefined, 'Progress: 0%');
-    var progressBar = win.add('progressbar', undefined, 0, 100);
-    progressBar.preferredSize.width = 380;
-
-    var btnGroup = win.add('group');
-    btnGroup.alignment = 'center';
-    var okBtn = btnGroup.add('button', undefined, 'Start');
-    var cancelBtn = btnGroup.add('button', undefined, 'Cancel');
-
-    var cancelRequested = false;
-    cancelBtn.onClick = function () { cancelRequested = true; };
-
-    typeDropdown.onChange = function () {
-        switch (typeDropdown.selection.text) {
-            case 'CAD / DXF Imports': tolInput.text = '0.001'; break;
-            case 'Technical drawings': tolInput.text = '0.0001'; break;
-            case 'Rough / hand-drawn': tolInput.text = '0.01'; break;
-        }
+    var CFG = {
+        DRY_RUN: false,
+        ANGLE_TOL: 0.1,          // degrees: lines count as parallel within this
+        PERP_TOL: 0.05,          // pt: lines count as the same line within this distance
+        MIN_OVERLAP: 0.5,        // pt: shared length needed to count as overlapping
+        MIN_LENGTH: 0.2,         // ignore lines shorter than this
+        EQUAL_LEN_TOL: 0.05,     // lengths within this are "equal" (stack of duplicates)
+        SAME_STYLE_ONLY: false,  // true = only overlaps between lines with identical stroke colour+weight
+        BRING_TO_FRONT: true,    // highlighted lines are moved to the front of their layer
+        RED: [255, 0, 0],
+        SKIP_LAYER_NAMES: ["(original, hidden)"]   // layers whose name contains these are skipped
     };
 
-    okBtn.onClick = function () {
-        var tol = parseFloat(tolInput.text);
-        if (isNaN(tol) || tol < 0) {
-            alert("Please enter a valid non-negative tolerance.");
-            return;
+    // ---------- progress ----------
+    var win = null, lbl = null, bar = null;
+    function pInit() {
+        try {
+            win = new Window("palette", "Highlight overlapping lines");
+            win.orientation = "column"; win.alignChildren = "fill";
+            lbl = win.add("statictext", undefined, "Starting..."); lbl.preferredSize = [460, 20];
+            bar = win.add("progressbar", undefined, 0, 100); bar.preferredSize = [460, 12];
+            win.add("statictext", undefined, "Hold SHIFT to cancel");
+            win.show(); win.update();
+        } catch (e) { win = null; }
+    }
+    function pSet(txt, done, total, t0) {
+        if (!win) return;
+        try {
+            var el = (new Date().getTime() - t0) / 1000, eta = done > 0 ? el * (total - done) / done : 0;
+            lbl.text = txt + ": " + done + " / " + total + "  (" + Math.round(el) + "s, ~" + Math.round(eta) + "s left)";
+            bar.value = total > 0 ? 100 * done / total : 0; win.update();
+        } catch (e) {}
+    }
+    function pText(t) { if (win) { try { lbl.text = t; win.update(); } catch (e) {} } }
+    function pCancel() { try { return ScriptUI.environment.keyboardState.shiftKey; } catch (e) { return false; } }
+    function pClose() { if (win) { try { win.close(); } catch (e) {} win = null; } }
+
+    function colorKey(c) {
+        try {
+            switch (c.typename) {
+                case "RGBColor":  return Math.round(c.red) + "," + Math.round(c.green) + "," + Math.round(c.blue);
+                case "GrayColor": return "g" + Math.round(c.gray);
+                case "CMYKColor": return Math.round(c.cyan) + "," + Math.round(c.magenta) + "," + Math.round(c.yellow) + "," + Math.round(c.black);
+                case "SpotColor": return "spot:" + c.spot.name;
+                default: return c.typename;
+            }
+        } catch (e) { return "?"; }
+    }
+    function skipLayer(L) {
+        for (var s = 0; s < CFG.SKIP_LAYER_NAMES.length; s++) { if (L.name.indexOf(CFG.SKIP_LAYER_NAMES[s]) !== -1) return true; }
+        return false;
+    }
+
+    var oldUI = app.userInteractionLevel;
+    app.userInteractionLevel = UserInteractionLevel.DONTDISPLAYALERTS;
+    pInit();
+
+    // ---------- collect straight line segments ----------
+    var segs = [], order = 0, total = 0, li, k, cancelled = false;
+    var layerItems = [];
+    for (li = 0; li < doc.layers.length; li++) {
+        var L = doc.layers[li];
+        var ok = true;
+        try { if (!L.visible || L.locked || skipLayer(L)) ok = false; } catch (e) { ok = false; }
+        if (!ok) { layerItems.push(null); continue; }
+        var pi = L.pageItems; layerItems.push(pi); total += pi.length;
+    }
+    var t0 = new Date().getTime(), done = 0, skippedLocked = 0;
+    for (li = doc.layers.length - 1; li >= 0 && !cancelled; li--) {        // bottom layer first => order = z-order
+        var items = layerItems[li]; if (!items) continue;
+        var n = items.length;
+        for (k = n - 1; k >= 0; k--) {
+            if ((done++ & 255) === 0) { pSet("Scanning lines", done, total, t0); if (pCancel()) { cancelled = true; break; } }
+            var it = items[k];
+            try {
+                if (it.typename !== "PathItem") continue;
+                if (!it.stroked || it.closed || it.guides || it.hidden) continue;
+                if (it.locked) { skippedLocked++; continue; }
+                var gbx = it.geometricBounds;
+                var l = Math.min(gbx[0], gbx[2]), r = Math.max(gbx[0], gbx[2]), t = Math.max(gbx[1], gbx[3]), b = Math.min(gbx[1], gbx[3]);
+                var x0, y0, x1, y1;
+                if (t - b < 0.02) { x0 = l; x1 = r; y0 = y1 = (t + b) / 2; }                // horizontal (any point count)
+                else if (r - l < 0.02) { x0 = x1 = (l + r) / 2; y0 = b; y1 = t; }           // vertical
+                else {
+                    var pp = it.pathPoints;
+                    if (pp.length !== 2) continue;
+                    var a0 = pp[0].anchor, a1 = pp[1].anchor;
+                    x0 = a0[0]; y0 = a0[1]; x1 = a1[0]; y1 = a1[1];
+                }
+                var dx = x1 - x0, dy = y1 - y0, len = Math.sqrt(dx * dx + dy * dy);
+                if (len < CFG.MIN_LENGTH) continue;
+                // canonical direction: angle in (-90, 90]
+                if (dx < -1e-9 || (Math.abs(dx) <= 1e-9 && dy < 0)) { var tx = x0, ty = y0; x0 = x1; y0 = y1; x1 = tx; y1 = ty; dx = -dx; dy = -dy; }
+                var th = Math.atan2(dy, dx);                           // (-pi/2, pi/2]
+                var ux = Math.cos(th), uy = Math.sin(th);
+                var c = -uy * x0 + ux * y0;                            // signed distance of line from origin
+                var s = (CFG.SAME_STYLE_ONLY) ? (colorKey(it.strokeColor) + "|" + it.strokeWidth) : "";
+                segs.push({ it: it, len: len, th: th * 180 / Math.PI, c: c, t0: ux * x0 + uy * y0, t1: ux * x1 + uy * y1, ux: ux, uy: uy,
+                            ord: order++, style: s, flag: false });
+            } catch (e) {}
         }
+    }
+    if (cancelled) { pClose(); app.userInteractionLevel = oldUI; alert("Cancelled. Nothing was changed."); return; }
 
-        var useThreePasses = (passDropdown.selection.index === 1);
-        var redColor = makeRGBColor(255, 0, 0);
-        var blueColor = makeRGBColor(0, 0, 255);
-
-        var exactHighlighted = 0;
-        var nearHighlighted = 0;
-        var skippedLayers = 0;
-        var numLayers = doc.layers.length;
-
-        for (var l = 0; l < numLayers; l++) {
-            if (cancelRequested) break;
-
-            var layer = doc.layers[l];
-            layerStatusText.text = "Layer (" + (l + 1) + "/" + numLayers + "): " + layer.name;
-
-            if (!isLayerUsable(layer)) {
-                skippedLayers++;
-                var pctSkip = Math.round(((l + 1) / numLayers) * 100);
-                progressBar.value = pctSkip;
-                progressText.text = "Overall Progress: " + pctSkip + "% (Skipped locked/hidden layer)";
-                win.update();
-                continue;
-            }
-
-            var layerSegs = collectLayerSegmentsFast(layer);
-            var countInLayer = layerSegs.length;
-            if (countInLayer < 2) continue;
-
-            // Longest segments first so the longest segment in each overlapping group is kept first
-            layerSegs.sort(function (a, b) { return b.len - a.len; });
-
-            var exactKeptByKey = {};
-            var keptRefs = [];
-            var protectedPaths = {};
-            var highlightedPaths = {};
-            var unmatchedForNearPass = [];
-
-            function uidOf(pathObj) {
-                return pathObj.uuid || (pathObj.name + "_" + pathObj.zOrderPosition);
-            }
-
-            function markPath(pathObj, colorObj) {
-                var id = uidOf(pathObj);
-                if (protectedPaths[id] || highlightedPaths[id]) return false;
-                try {
-                    pathObj.stroked = true;
-                    pathObj.strokeColor = colorObj;
-                    highlightedPaths[id] = true;
-                    return true;
-                } catch (e) {
-                    return false;
+    // ---------- bucket by angle + offset ----------
+    pText("Finding overlaps...");
+    var cellA = Math.max(CFG.ANGLE_TOL, 0.01), cellC = Math.max(CFG.PERP_TOL * 2, 0.02);
+    var buckets = {}, si;
+    var maxKA = Math.round(90 / cellA), minKA = Math.round(-90 / cellA) + 1;
+    function bkey(ka, kc) { return ka + "|" + kc; }
+    for (si = 0; si < segs.length; si++) {
+        var sg = segs[si];
+        sg.ka = Math.round(sg.th / cellA); sg.kc = Math.round(sg.c / cellC);
+        var kk = bkey(sg.ka, sg.kc);
+        (buckets[kk] = buckets[kk] || []).push(si);
+    }
+    var pairs = 0, groupsHit = 0;
+    for (si = 0; si < segs.length; si++) {
+        if ((si & 1023) === 0) { pSet("Comparing", si, segs.length, t0); if (pCancel()) { cancelled = true; break; } }
+        var A = segs[si], dka, dkc;
+        var hitA = false;
+        for (dka = -1; dka <= 1; dka++) {
+            var ka2 = A.ka + dka, flip = 1;
+            if (ka2 > maxKA) { ka2 -= 2 * maxKA; flip = -1; }               // wrap around +-90 degrees: offset sign flips
+            else if (ka2 < minKA) { ka2 += 2 * maxKA; flip = -1; }
+            for (dkc = -1; dkc <= 1; dkc++) {
+                var lst = buckets[bkey(ka2, flip * (A.kc + dkc))];
+                if (!lst) continue;
+                for (var m = 0; m < lst.length; m++) {
+                    var B = segs[lst[m]];
+                    if (B.ord <= A.ord) continue;                           // each pair once
+                    if (CFG.SAME_STYLE_ONLY && A.style !== B.style) continue;
+                    // parallel?
+                    var dth = Math.abs(A.th - B.th); if (dth > 90) dth = 180 - dth;
+                    if (dth > CFG.ANGLE_TOL) continue;
+                    // same line? perpendicular distance of B's endpoints from A's line
+                    var nx = -A.uy, ny = A.ux;
+                    // endpoints of B rebuilt from its offset (c) and positions along its direction (t0,t1)
+                    var Bp0x = -B.uy * B.c + B.ux * B.t0, Bp0y = B.ux * B.c + B.uy * B.t0;
+                    var Bp1x = -B.uy * B.c + B.ux * B.t1, Bp1y = B.ux * B.c + B.uy * B.t1;
+                    var d0 = nx * Bp0x + ny * Bp0y - A.c, d1 = nx * Bp1x + ny * Bp1y - A.c;
+                    if (Math.abs(d0) > CFG.PERP_TOL || Math.abs(d1) > CFG.PERP_TOL) continue;
+                    // overlap along A's direction
+                    var q0 = A.ux * Bp0x + A.uy * Bp0y, q1 = A.ux * Bp1x + A.uy * Bp1y;
+                    var bLo = Math.min(q0, q1), bHi = Math.max(q0, q1);
+                    var aLo = Math.min(A.t0, A.t1), aHi = Math.max(A.t0, A.t1);
+                    var ov = Math.min(aHi, bHi) - Math.max(aLo, bLo);
+                    if (ov < CFG.MIN_OVERLAP) continue;
+                    pairs++;
+                    var victim;
+                    if (Math.abs(A.len - B.len) <= CFG.EQUAL_LEN_TOL) victim = B;      // duplicates: keep the bottom one, flag the top
+                    else victim = (A.len < B.len) ? A : B;                              // keep the longer line
+                    if (!victim.flag) { victim.flag = true; }
+                    hitA = true;
                 }
-            }
-
-            function protectPath(pathObj) {
-                var id = uidOf(pathObj);
-                if (!highlightedPaths[id]) {
-                    protectedPaths[id] = true;
-                }
-            }
-
-            // ============================================================
-            // PASS 1: Fast Exact Duplicate Hash Scan (O(N) per layer)
-            // ============================================================
-            passStatusText.text = "Pass 1/2: Exact match scan (" + countInLayer + " segments)";
-            for (var i1 = 0; i1 < countInLayer; i1++) {
-                if (cancelRequested) break;
-
-                var seg1 = layerSegs[i1];
-                if (exactKeptByKey[seg1.key]) {
-                    if (exactKeptByKey[seg1.key].path !== seg1.path) {
-                        if (markPath(seg1.path, redColor)) exactHighlighted++;
-                    }
-                } else {
-                    exactKeptByKey[seg1.key] = seg1;
-                    protectPath(seg1.path);
-                    keptRefs.push(seg1);
-                    unmatchedForNearPass.push(seg1);
-                }
-
-                if (i1 % 300 === 0 || i1 === countInLayer - 1) {
-                    var p1Pct = Math.round(((l + (0.35 * ((i1 + 1) / countInLayer))) / numLayers) * 100);
-                    progressBar.value = p1Pct;
-                    progressText.text = "Overall Progress: " + p1Pct + "% (Pass 1 Exact)";
-                    win.update();
-                }
-            }
-
-            if (cancelRequested) break;
-
-            // Helper to run a near-overlap pass using a spatial grid
-            function runNearPass(passTol, passLabel, baseFraction, spanFraction) {
-                var nearCountInPass = unmatchedForNearPass.length;
-                if (nearCountInPass < 2) return;
-
-                passStatusText.text = passLabel + " (" + nearCountInPass + " candidates)";
-                var cellSize = Math.max(passTol * 5, 5);
-                var pad = passTol * 2;
-                var gridBuckets = {};
-                var activeRefs = [];
-                var stillUnmatched = [];
-
-                for (var rIdx = 0; rIdx < keptRefs.length; rIdx++) {
-                    var refObj = keptRefs[rIdx];
-                    var refId = uidOf(refObj.path);
-                    if (!highlightedPaths[refId]) {
-                        var newIdx = activeRefs.length;
-                        activeRefs.push(refObj);
-                        addEntryToGrid(gridBuckets, newIdx, refObj.minX, refObj.minY, refObj.maxX, refObj.maxY, cellSize);
-                    }
-                }
-
-                for (var idx = 0; idx < nearCountInPass; idx++) {
-                    if (cancelRequested) break;
-
-                    var cur = unmatchedForNearPass[idx];
-                    var curId = uidOf(cur.path);
-                    if (highlightedPaths[curId]) continue;
-
-                    var matchedNear = false;
-                    var candidateSeen = {};
-                    var keysToCheck = getBoxGridKeys(cur.minX, cur.minY, cur.maxX, cur.maxY, cellSize, pad);
-
-                    for (var k = 0; k < keysToCheck.length; k++) {
-                        var bucket = gridBuckets[keysToCheck[k]];
-                        if (!bucket) continue;
-
-                        for (var b = 0; b < bucket.length; b++) {
-                            var refIdx2 = bucket[b];
-                            if (candidateSeen[refIdx2]) continue;
-                            candidateSeen[refIdx2] = true;
-
-                            var refItem = activeRefs[refIdx2];
-                            if (refItem.path === cur.path) continue;
-                            if (cur.len > refItem.len) continue; // Keep longer segment untouched
-
-                            if (isTrueNearOverlap(cur.a1, cur.a2, cur.len, refItem.a1, refItem.a2, refItem.len, passTol)) {
-                                if (markPath(cur.path, blueColor)) nearHighlighted++;
-                                matchedNear = true;
-                                break;
-                            }
-                        }
-                        if (matchedNear) break;
-                    }
-
-                    if (!matchedNear) {
-                        protectPath(cur.path);
-                        stillUnmatched.push(cur);
-                        var addedIdx = activeRefs.length;
-                        activeRefs.push(cur);
-                        addEntryToGrid(gridBuckets, addedIdx, cur.minX, cur.minY, cur.maxX, cur.maxY, cellSize);
-                    }
-
-                    if (idx % 200 === 0 || idx === nearCountInPass - 1) {
-                        var pct = Math.round(((l + (baseFraction + spanFraction * ((idx + 1) / nearCountInPass))) / numLayers) * 100);
-                        progressBar.value = pct;
-                        progressText.text = "Overall Progress: " + pct + "% (" + passLabel + ")";
-                        win.update();
-                    }
-                }
-
-                unmatchedForNearPass = stillUnmatched;
-            }
-
-            if (useThreePasses) {
-                runNearPass(tol * 0.25, "Pass 2/3: Tight near overlap", 0.35, 0.32);
-                if (cancelRequested) break;
-                runNearPass(tol, "Pass 3/3: Full tolerance overlap", 0.67, 0.33);
-            } else {
-                runNearPass(tol, "Pass 2/2: Near overlap scan", 0.35, 0.65);
             }
         }
+        if (hitA) groupsHit++;
+    }
+    if (cancelled) { pClose(); app.userInteractionLevel = oldUI; alert("Cancelled. Nothing was changed."); return; }
 
-        progressBar.value = 100;
-        win.update();
+    var nFlag = 0;
+    for (si = 0; si < segs.length; si++) { if (segs[si].flag) nFlag++; }
 
-        alert(
-            (cancelRequested ? "Cancelled early.\n" : "Done!\n") +
-            "Exact overlaps highlighted (Red): " + exactHighlighted + "\n" +
-            "Near overlaps highlighted (Blue): " + nearHighlighted + "\n" +
-            "Skipped hidden/locked layers: " + skippedLayers + "\n" +
-            "Tolerance: " + tol
-        );
-    };
-
-    win.show();
-}
-
-checkOverlappingLinesMultiPass();
+    // ---------- highlight ----------
+    var changed = 0, failed = 0;
+    if (!CFG.DRY_RUN) {
+        var red = new RGBColor(); red.red = CFG.RED[0]; red.green = CFG.RED[1]; red.blue = CFG.RED[2];
+        var tH = new Date().getTime(), cnt = 0;
+        for (si = 0; si < segs.length; si++) {
+            if (!segs[si].flag) continue;
+            if ((cnt++ & 63) === 0) { pSet("Highlighting", cnt, nFlag, tH); if (pCancel()) { cancelled = true; break; } }
+            try {
+                segs[si].it.strokeColor = red;
+                if (CFG.BRING_TO_FRONT) { try { segs[si].it.zOrder(ZOrderMethod.BRINGTOFRONT); } catch (e) {} }
+                changed++;
+            } catch (e) { failed++; }
+        }
+    }
+    pClose();
+    app.userInteractionLevel = oldUI;
+    app.redraw();
+    alert((CFG.DRY_RUN ? "DRY RUN - nothing changed.\n" : (cancelled ? "CANCELLED (partly done).\n" : "Done.\n")) +
+          "Straight lines checked: " + segs.length + "\nOverlapping pairs found: " + pairs +
+          "\nLines highlighted in red: " + (CFG.DRY_RUN ? nFlag + " (would be)" : changed) +
+          (failed ? "\n" + failed + " could not be changed." : "") +
+          (skippedLocked ? "\nLocked lines skipped: " + skippedLocked : "") +
+          "\nThe longest line of each overlap was left unchanged.");
+})();
