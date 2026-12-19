@@ -17,8 +17,9 @@
         <h4>Auto Clean PDF File</h4>
 
         <div class="action-btn-row" style="margin-top:10px;">
-            <button type="button" class="tool-btn secondary" data-jsx="jsx/sh_clean.jsx">Start Cleaning</button>
-            <p class="status-msg" style="margin-top:6px; font-size:11px;"></p>
+            <button type="button" class="tool-btn secondary" data-jsx="jsx/clean.jsx">Start Cleaning</button>
+            <p class="lo-status" style="margin-top:8px; margin-bottom:6px; font-size:11px; color:#9fb0c3;"></p>
+            <pre class="lo-log" style="display:none; max-height:140px; overflow:auto; margin:0; padding:6px 8px; font-size:10px; line-height:1.35; background:rgba(0,0,0,0.28); border:1px solid rgba(255,255,255,0.1); border-radius:4px; color:#cbd5e1; white-space:pre-wrap;"></pre>
         </div>
     </div>
 
@@ -41,15 +42,42 @@
         }
     }
 
-    function getStatusEl(btn) {
-        var wrapper = btn.parentElement;
-        return wrapper ? wrapper.querySelector("p") : null;
+    function getUiEls(btn) {
+        var wrapper = btn.parentElement || document;
+        return {
+            statusEl: wrapper.querySelector(".lo-status") || wrapper.querySelector("p"),
+            logEl: wrapper.querySelector(".lo-log")
+        };
     }
 
     function setStatus(statusEl, text, color) {
         if (!statusEl) return;
         statusEl.textContent = text;
         statusEl.style.color = color || "#9fb0c3";
+    }
+
+    function setLog(logEl, lines) {
+        if (!logEl) return;
+        var text = Array.isArray(lines) ? lines.join("\n") : String(lines || "");
+        if (!text) {
+            logEl.style.display = "none";
+            logEl.textContent = "";
+            return;
+        }
+        logEl.textContent = text;
+        logEl.style.display = "block";
+    }
+
+    function emitLogLines(label, lines, level) {
+        if (!Array.isArray(lines)) return;
+        for (var i = 0; i < lines.length; i++) {
+            var chunks = String(lines[i]).split(/\r?\n/);
+            for (var j = 0; j < chunks.length; j++) {
+                if (chunks[j].trim()) {
+                    logMsg("[" + label + "] " + chunks[j], level || "info");
+                }
+            }
+        }
     }
 
     function setButtonsBusy(container, busy, activeBtn, labelText) {
@@ -91,10 +119,11 @@
             if (!jsxPath) return;
 
             var label = btn.dataset.origLabel || btn.innerText.trim() || jsxPath;
-            var statusEl = getStatusEl(btn);
+            var ui = getUiEls(btn);
 
             if (!window.VGTools || typeof window.VGTools.runScript !== "function") {
-                setStatus(statusEl, "VGTools.runScript is not available.", "#fbbf24");
+                setStatus(ui.statusEl, "VGTools.runScript is not available.", "#fbbf24");
+                setLog(ui.logEl, ["VGTools.runScript is not available in this host environment."]);
                 logMsg("[" + label + "] VGTools.runScript not available.", "warn");
                 return;
             }
@@ -102,13 +131,16 @@
             var done = false;
             var startTime = Date.now();
             setButtonsBusy(root, true, btn, "Running " + label + "...");
-            setStatus(statusEl, "Loading " + jsxPath + "...", "#7cc4fa");
+            setStatus(ui.statusEl, "Loading " + jsxPath + "...", "#7cc4fa");
+            setLog(ui.logEl, ["Loading " + jsxPath + "..."]);
             logMsg("[" + label + "] Loading " + jsxPath + "...", "info");
 
             var timer = setInterval(function () {
                 if (done) return;
                 var sec = ((Date.now() - startTime) / 1000).toFixed(1);
-                setStatus(statusEl, "Running " + jsxPath + " (" + sec + "s)...", "#7cc4fa");
+                var waitMsg = "Running " + jsxPath + " (" + sec + "s)...";
+                setStatus(ui.statusEl, waitMsg, "#7cc4fa");
+                setLog(ui.logEl, [waitMsg]);
             }, 250);
 
             function finish(rawRes) {
@@ -120,16 +152,23 @@
                 var parsed = parseResult(rawRes);
                 if (parsed && parsed.ok === false) {
                     var errText = parsed.error || parsed.message || (label + " failed.");
-                    setStatus(statusEl, "Warning: " + errText, "#fbbf24");
-                    logMsg("[" + label + "] WARN -> " + errText, "warn");
+                    var errLines = Array.isArray(parsed.log) && parsed.log.length ? parsed.log : [errText];
+                    setStatus(ui.statusEl, "Warning: " + errText, "#fbbf24");
+                    setLog(ui.logEl, errLines);
+                    emitLogLines(label, errLines, "warn");
                     return;
                 }
 
                 var okText =
                     (parsed && (parsed.message || parsed.summary)) ||
                     (label + " completed successfully.");
-                setStatus(statusEl, "Success: " + okText, "#6ee7b7");
-                logMsg("[" + label + "] SUCCESS -> " + okText, "info");
+                var logLines = (parsed && Array.isArray(parsed.log) && parsed.log.length)
+                    ? parsed.log
+                    : [okText];
+
+                setStatus(ui.statusEl, "Success: " + okText, "#6ee7b7");
+                setLog(ui.logEl, logLines);
+                emitLogLines(label, logLines, "info");
             }
 
             var extra = (typeof getPayload === "function") ? (getPayload(btn, jsxPath) || {}) : {};
@@ -148,7 +187,8 @@
                     }
                 } catch (err) {
                     var errMsg = (err && err.message) ? err.message : String(err);
-                    setStatus(statusEl, "Error: " + errMsg, "#f87171");
+                    setStatus(ui.statusEl, "Error: " + errMsg, "#f87171");
+                    setLog(ui.logEl, ["Error: " + errMsg]);
                     logMsg("[" + label + "] ERROR -> " + errMsg, "warn");
                     finish(null);
                 }
