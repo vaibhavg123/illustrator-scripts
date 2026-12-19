@@ -30,6 +30,96 @@
     }
 
     var incoming = readExternalPayload() || {};
+    var mode = String(incoming.mode || "standards");
+
+    function runAlignCenter() {
+        var sel = doc.selection;
+        if (!sel || sel.length < 2) {
+            var warnMsg = "Select at least TWO text objects.";
+            return JSON.stringify({ ok: false, error: warnMsg, message: warnMsg, log: [warnMsg] });
+        }
+
+        var rawInput = (incoming.spacing !== undefined && incoming.spacing !== null)
+            ? incoming.spacing
+            : ((incoming.panelInput !== undefined && incoming.panelInput !== null)
+                ? incoming.panelInput
+                : ((typeof $.global !== "undefined" && typeof $.global.panelInput !== "undefined")
+                    ? $.global.panelInput
+                    : undefined));
+
+        var spacing;
+        var spacingSource;
+
+        if (rawInput === undefined || rawInput === null || String(rawInput).replace(/\s+/g, "") === "") {
+            spacing = 0;
+            spacingSource = "Default (0pt)";
+        } else {
+            spacing = Number(rawInput);
+            if (isNaN(spacing) || !isFinite(spacing)) {
+                spacing = -1;
+                spacingSource = "Default (-1pt)";
+            } else {
+                spacingSource = "Panel Input (" + spacing + "pt)";
+            }
+        }
+
+        var objects = [];
+        for (var i = 0; i < sel.length; i++) {
+            var b = sel[i].visibleBounds; // [left, top, right, bottom]
+            objects.push({
+                item: sel[i],
+                bounds: b,
+                width: b[2] - b[0],
+                height: b[1] - b[3]
+            });
+        }
+
+        objects.sort(function (a, b) {
+            return b.bounds[1] - a.bounds[1];
+        });
+
+        var baseObj = objects[0];
+        var targetCenterX = (baseObj.bounds[0] + baseObj.bounds[2]) / 2;
+        var currentBottomY = baseObj.bounds[3];
+
+        for (var j = 1; j < objects.length; j++) {
+            var currObj = objects[j];
+            var cb = currObj.bounds;
+
+            var currCenterX = (cb[0] + cb[2]) / 2;
+            var shiftX = targetCenterX - currCenterX;
+
+            var targetTopY = currentBottomY - spacing;
+            var shiftY = targetTopY - cb[1];
+
+            currObj.item.translate(shiftX, shiftY);
+
+            var updatedBounds = currObj.item.visibleBounds;
+            currentBottomY = updatedBounds[3];
+        }
+
+        var elapsed = ((new Date().getTime() - T0) / 1000).toFixed(2);
+        var summary = "Aligned " + objects.length + " objects with " + spacing + "pt spacing (" + spacingSource + ") in " + elapsed + "s.";
+        var logLines = [
+            summary,
+            "Anchor: topmost object center X",
+            "Objects processed: " + objects.length,
+            "Applied spacing: " + spacing + " pt (" + spacingSource + ")"
+        ];
+
+        var jsonParts = [];
+        for (var k = 0; k < logLines.length; k++) {
+            jsonParts.push('"' + jsonEscape(logLines[k]) + '"');
+        }
+
+        return '{"ok":true,"message":"' + jsonEscape(summary) + '","summary":"' + jsonEscape(summary) + '","log":[' + jsonParts.join(",") + ']}';
+    }
+
+    if (mode === "align") {
+        return runAlignCenter();
+    }
+
+    // ---- Apply Standards mode ----
     var stdIn = incoming.standards || {};
 
     function pickSpec(key, defaultLayer, defaultSize, defaultFont) {
