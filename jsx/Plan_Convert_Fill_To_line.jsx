@@ -1,35 +1,44 @@
 #target illustrator
 /*
-  Plan_Fill_To_Centerline.jsx
-  ------------------------------------------------------------------
-  Converts the SELECTED filled shapes (thin bands, walls drawn as outlines,
-  slivers, L / U / C shaped bands, curved bands ...) into stroke-only lines
-  that run through the EXACT CENTER of the fill.
-
-  Select the filled paths (or groups containing them), then run the script.
-
-  HOW THE CENTER IS FOUND
-  1. BAND (most shapes): a closed outline that is a line "thickened" on both
-     sides (rectangle, L / U / C shapes, curved bands, extra points allowed,
-     flat OR rounded / pointed ends).  The line runs out to the very tips.
-     The two long sides are paired point by point and the line runs through
-     the midpoints - Bezier handles are averaged too, so curves stay curves.
-  2. TRIANGLE sliver: from the middle of its short edge to the far tip.
-  3. FALLBACK: straight-edged elongated polygons are sliced across their long
-     axis and the midpoints of the slices are joined (then simplified).
-  Shapes that are not line-like (squares, blobs, T / cross shapes, shapes with
-  holes) are NOT converted; they stay selected and are counted in the message.
-
-  RESULT
-  - a new open path, stroke only (no fill), butt caps, mitre joins
-  - stroke colour  = the fill colour of the original (or STROKE_COLOR)
-  - stroke weight  = STROKE_WIDTH (a number, e.g. 0.5) or "match" = the
-                     thickness of the original band
-  - the original fill is NOT deleted: it moves to the hidden layer
-    "Fill paths (original, hidden)"   (ORIGINAL_ACTION: "keep" / "delete" are also possible)
+  fill_to_line.jsx (Panel-compatible)
+  Converts selected filled shapes into centerlines and returns JSON summary
+  instead of blocking alert() popups.
 */
-(function () {
-    if (app.documents.length === 0) { alert("Open the file first."); return; }
+var __VG_RESULT__ = (function () {
+    function toJson(obj) {
+        if (typeof JSON !== "undefined" && JSON && typeof JSON.stringify === "function") {
+            return JSON.stringify(obj);
+        }
+        function esc(s) {
+            return String(s)
+                .replace(/\\/g, "\\\\")
+                .replace(/"/g, '\\"')
+                .replace(/\r/g, "\\r")
+                .replace(/\n/g, "\\n");
+        }
+        if (obj === null || obj === undefined) return "null";
+        if (typeof obj === "boolean" || typeof obj === "number") return String(obj);
+        if (typeof obj === "string") return '"' + esc(obj) + '"';
+        if (obj instanceof Array) {
+            var arr = [];
+            for (var i = 0; i < obj.length; i++) arr.push(toJson(obj[i]));
+            return "[" + arr.join(",") + "]";
+        }
+        if (typeof obj === "object") {
+            var pairs = [];
+            for (var k in obj) {
+                if (obj.hasOwnProperty(k) && typeof obj[k] !== "function") {
+                    pairs.push('"' + esc(k) + '":' + toJson(obj[k]));
+                }
+            }
+            return "{" + pairs.join(",") + "}";
+        }
+        return "null";
+    }
+
+    if (app.documents.length === 0) {
+        return toJson({ ok: false, error: "Open the file first." });
+    }
     var doc = app.activeDocument;
 
     var CFG = {
@@ -58,7 +67,6 @@
         for (var i = 0; i < n; i++) out.push({ a: pp[i].anchor, l: pp[i].leftDirection, r: pp[i].rightDirection });
         return out;
     }
-    // remove duplicate points and redundant collinear straight points (closed polygon)
     function cleanPoints(pts) {
         var out = [], i, p;
         for (i = 0; i < pts.length; i++) {
@@ -80,12 +88,10 @@
         }
         return out;
     }
-    function polyLength(pts) { var s = 0; for (var i = 0; i < pts.length; i++) s += dist(pts[i].a, pts[(i + 1) % pts.length].a); return s; }
     function median(arr) { var s = arr.slice(0).sort(function (a, b) { return a - b; }); return s[Math.floor(s.length / 2)]; }
 
     // ---- 1. band: two sides paired point by point (flat OR rounded / pointed end caps) -------------
-    // outline = side A (m points) + end cap 1 (k1 points) + side B (m points) + end cap 2 (k2 points)
-    function capExtent(pts, from, count, base, dir) {      // furthest reach of a cap along the line direction
+    function capExtent(pts, from, count, base, dir) {
         var n = pts.length, best = 0, i, s, t, u, p, q, x, y, d;
         for (i = 0; i <= count; i++) {
             p = pts[(from + i) % n]; q = pts[(from + i + 1) % n];
@@ -116,15 +122,14 @@
         var out = [], d = [], A, B;
         m = best.m; s = best.s; k1 = best.k1; k2 = best.k2;
         for (j = 0; j < m; j++) {
-            A = pts[(s + j) % n]; B = pts[(s + m + k1 + (m - 1 - j)) % n];        // B walked backwards: its handles swap
+            A = pts[(s + j) % n]; B = pts[(s + m + k1 + (m - 1 - j)) % n];
             out.push({ a: mid(A.a, B.a), l: mid(A.l, B.r), r: mid(A.r, B.l) });
             d.push(dist(A.a, B.a));
         }
         var width = median(d), lenA = 0;
         for (j = 0; j < m - 1; j++) lenA += dist(out[j].a, out[j + 1].a);
-        // rounded / pointed caps: run the line out to the very tip of the shape
         var dx, dy, ln, tip, ext;
-        if (k1 > 0 && m >= 2) {                                         // cap between side A end and side B start
+        if (k1 > 0 && m >= 2) {
             dx = out[m - 1].a[0] - out[m - 2].a[0]; dy = out[m - 1].a[1] - out[m - 2].a[1]; ln = Math.sqrt(dx * dx + dy * dy);
             if (ln > 0) {
                 dx /= ln; dy /= ln;
@@ -133,7 +138,7 @@
                 if (ext > 1e-6) { tip = [out[m - 1].a[0] + dx * ext, out[m - 1].a[1] + dy * ext]; out[m - 1].r = out[m - 1].a; out.push({ a: tip, l: tip, r: tip }); }
             }
         }
-        if (k2 > 0 && m >= 2) {                                         // cap between side B end and side A start
+        if (k2 > 0 && m >= 2) {
             dx = out[0].a[0] - out[1].a[0]; dy = out[0].a[1] - out[1].a[1]; ln = Math.sqrt(dx * dx + dy * dy);
             if (ln > 0) {
                 dx /= ln; dy /= ln;
@@ -158,7 +163,7 @@
     }
 
     // ---- 3. fallback: slice a straight-edged elongated polygon ---------------------------------
-    function flatten(pts) {                      // closed polygon incl. Bezier segments -> straight vertices
+    function flatten(pts) {
         var out = [], n = pts.length, i, s, p, q, t, u, x, y;
         for (i = 0; i < n; i++) {
             p = pts[i]; q = pts[(i + 1) % n];
@@ -174,7 +179,7 @@
         }
         return out;
     }
-    function simplifyLine(pl, tol) {             // Douglas-Peucker
+    function simplifyLine(pl, tol) {
         if (pl.length < 3) return pl;
         var a = pl[0], b = pl[pl.length - 1], dmax = 0, idx = 0, i;
         var dx = b[0] - a[0], dy = b[1] - a[1], ln = Math.sqrt(dx * dx + dy * dy);
@@ -213,7 +218,7 @@
                 }
             }
             if (vs.length === 0) continue;
-            if (vs.length !== 2) return null;                      // concave / branching: not a simple band
+            if (vs.length !== 2) return null;
             var vm = (vs[0] + vs[1]) / 2;
             line.push([cx + ux * tk + vx * vm, cy + uy * tk + vy * vm]);
             widths.push(Math.abs(vs[0] - vs[1]));
@@ -239,13 +244,13 @@
         var poly = flatten(pts), i, s, t, u, p, q, x, y, n = res.pts.length;
         for (i = 0; i < n - 1; i++) {
             p = res.pts[i]; q = res.pts[i + 1];
-            for (s = 1; s < 10; s++) {                                   // interior samples (end points lie on the outline)
+            for (s = 1; s < 10; s++) {
                 t = s / 10; u = 1 - t;
                 x = u * u * u * p.a[0] + 3 * u * u * t * p.r[0] + 3 * u * t * t * q.l[0] + t * t * t * q.a[0];
                 y = u * u * u * p.a[1] + 3 * u * u * t * p.r[1] + 3 * u * t * t * q.l[1] + t * t * t * q.a[1];
                 if (!insidePoly(poly, x, y)) return false;
             }
-            if (i > 0 && !insidePoly(poly, p.a[0], p.a[1])) return false;  // inner corners
+            if (i > 0 && !insidePoly(poly, p.a[0], p.a[1])) return false;
         }
         return true;
     }
@@ -268,14 +273,12 @@
         }
         return len;
     }
-    // the line must account for the whole fill:  area ~= thickness x length   (rejects T / cross / blob shapes)
     function coverageOk(res, pts) {
         var len = lineLength(res);
         if (len <= 0 || res.width <= 0) return false;
         var eff = polyArea(flatten(pts)) / len, ratio = eff / res.width;
         return ratio >= 0.55 && ratio <= 1.6;
     }
-    // drop duplicate points and redundant points that lie on a straight run
     function tidyLine(res) {
         var p = res.pts, out = [], i;
         for (i = 0; i < p.length; i++) {
@@ -338,11 +341,16 @@
         else if (t === "CompoundPathItem") skippedCompound++;
         else if (t === "GroupItem") { var ch = it.pageItems; for (i = 0; i < ch.length; i++) walk(ch[i]); }
     }
-    if (!sel || sel.length === 0 || typeof sel === "string") { alert("Select the filled paths you want to convert, then run the script again."); return; }
+    if (!sel || sel.length === 0 || typeof sel === "string") {
+        return toJson({ ok: false, error: "Select the filled paths you want to convert, then run the script again." });
+    }
     for (var si = 0; si < sel.length; si++) walk(sel[si]);
     if (!targets.length) {
-        alert("No closed, filled paths in the selection." + (skippedCompound ? "\n(" + skippedCompound + " compound paths are skipped.)" : ""));
-        return;
+        return toJson({
+            ok: false,
+            error: "No closed, filled paths in the selection." +
+                (skippedCompound ? " (" + skippedCompound + " compound paths skipped.)" : "")
+        });
     }
 
     // ------------------------------------------------------------------ convert
@@ -374,17 +382,41 @@
             try { np.move(src, ElementPlacement.PLACEBEFORE); } catch (e) {}
             created.push(np); methods[res.method]++;
             if (CFG.ORIGINAL_ACTION === "delete") { src.remove(); }
-            else if (CFG.ORIGINAL_ACTION === "hide-layer") { try { src.move(getOrigLayer(), ElementPlacement.PLACEATBEGINNING); } catch (e) { try { src.locked = false; src.move(getOrigLayer(), ElementPlacement.PLACEATBEGINNING); } catch (e2) {} } }
+            else if (CFG.ORIGINAL_ACTION === "hide-layer") {
+                try { src.move(getOrigLayer(), ElementPlacement.PLACEATBEGINNING); }
+                catch (e) {
+                    try {
+                        var lk0 = src.locked; src.locked = false;
+                        src.move(getOrigLayer(), ElementPlacement.PLACEATBEGINNING);
+                        src.locked = lk0;
+                    } catch (e2) {}
+                }
+            }
         } catch (eNew) { failed.push(src); }
     }
     if (origLayer && CFG.ORIGINAL_ACTION === "hide-layer") { try { origLayer.visible = false; } catch (e) {} }
 
-    // selection: the shapes that could not be converted (so you can see them), otherwise the new lines
     try { doc.selection = null; doc.selection = failed.length ? failed : created; } catch (e) {}
-    app.redraw();
-    alert("Converted " + created.length + " filled shape(s) to centerlines" +
-          " (band: " + methods.band + ", triangle: " + methods.triangle + ", slice: " + methods.slice + ")." +
-          (failed.length ? "\n\n" + failed.length + " shape(s) were not line-like (square, blob, T/cross shape...) and were left unchanged - they are now selected." : "") +
-          (skippedNoFill || skippedOpen || skippedCompound ? "\nSkipped: " + skippedNoFill + " without fill, " + skippedOpen + " open, " + skippedCompound + " compound." : "") +
-          (CFG.ORIGINAL_ACTION === "hide-layer" ? "\nOriginals are on the hidden layer \"" + CFG.ORIGINALS_LAYER + "\"." : ""));
+    try { app.redraw(); } catch (e) {}
+
+    var msg =
+        "Converted " + created.length + " filled shape(s) to centerlines " +
+        "(band: " + methods.band + ", triangle: " + methods.triangle + ", slice: " + methods.slice + ")" +
+        (failed.length ? " — " + failed.length + " non-line shape(s) left unchanged & selected." : "") +
+        (skippedNoFill || skippedOpen || skippedCompound ? " [skipped: " + skippedNoFill + " unfilled, " + skippedOpen + " open, " + skippedCompound + " compound]" : "") +
+        (CFG.ORIGINAL_ACTION === "hide-layer" ? " [originals on hidden layer \"" + CFG.ORIGINALS_LAYER + "\"]" : "") + ".";
+
+    return toJson({
+        ok: true,
+        message: msg,
+        stats: {
+            converted: created.length,
+            failed: failed.length,
+            methods: methods,
+            skippedNoFill: skippedNoFill,
+            skippedOpen: skippedOpen,
+            skippedCompound: skippedCompound
+        }
+    });
 })();
+__VG_RESULT__;
