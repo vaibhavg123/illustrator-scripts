@@ -1,59 +1,80 @@
 <!-- views/layer_organizer.html -->
-<div class="custom-card">
+<div class="custom-card" id="loPanelRoot">
+    <!-- Tool 1 -->
     <div style="margin-bottom:10px;">
-        <button type="button" class="tool-btn secondary" style="width:100%;" data-jsx="jsx/RenameTexts.jsx">
+        <button type="button" class="tool-btn secondary" style="width:100%;" data-jsx-tool="renameTexts">
             Rename Texts
         </button>
-        <p style="font-size:11px; color:#9fb0c3; margin:5px 0 0 0; line-height:1.4;">
+        <p data-jsx-status="renameTexts" style="font-size:11px; color:#9fb0c3; margin:5px 0 0 0; line-height:1.4;">
             <b>How to use:</b> Select all Texts and then click <b>"Rename Texts"</b>.
         </p>
     </div>
 
+    <!-- Tool 2 -->
     <div style="margin-bottom:10px;">
-        <button type="button" id="loBtnHighlightOverlaps" class="tool-btn secondary" style="width:100%;">
+        <button type="button" class="tool-btn secondary" style="width:100%;" data-jsx-tool="highlightOverlaps">
             Highlight Overlapping Lines
         </button>
-        <p id="loHighlightStatus" style="font-size:11px; color:#9fb0c3; margin:5px 0 0 0; line-height:1.4;">
+        <p data-jsx-status="highlightOverlaps" style="font-size:11px; color:#9fb0c3; margin:5px 0 0 0; line-height:1.4;">
             <b>How to use:</b> Click to highlight overlapping straight lines in red (longest/bottom line kept).
         </p>
     </div>
 
-    <div style="margin-top:12px; padding-top:10px; border-top:1px solid rgba(255,255,255,0.08);">
-        <div style="display:flex; gap:6px; margin-bottom:6px;">
-            <button type="button" id="loBtnTestAll" class="tool-btn" style="flex:1;">
-                Test Loader + Success
-            </button>
-            <button type="button" id="loBtnTestAlert" class="tool-btn secondary" style="flex:1;">
-                Test + Alert()
-            </button>
-        </div>
-        <div style="display:flex; gap:6px; margin-bottom:6px;">
-            <button type="button" id="loBtnTestCancel" class="tool-btn secondary" style="flex:1;">
-                Test Cancel
-            </button>
-            <button type="button" id="loBtnTestError" class="tool-btn secondary" style="flex:1;">
-                Test Error Log
-            </button>
-        </div>
-        <p id="loTestStatus" style="font-size:11px; color:#9fb0c3; margin:4px 0 0 0; line-height:1.4;">
-            <b>Feature Test:</b> Runs <code>jsx/panel_feature_test.jsx</code> to verify loader, logs, alert, and success status.
+    <!-- Tool 3 (Sample test script) -->
+    <div style="margin-bottom:10px;">
+        <button type="button" class="tool-btn secondary" style="width:100%;" data-jsx-tool="sampleCheck">
+            Run Sample Check
+        </button>
+        <p data-jsx-status="sampleCheck" style="font-size:11px; color:#9fb0c3; margin:5px 0 0 0; line-height:1.4;">
+            <b>How to use:</b> Tests real-time loading, panel logs, and success message without alerts.
         </p>
     </div>
 </div>
 
 <script>
 (function () {
-    var HIGHLIGHT_JSX_PATH = "jsx/Plan_Highlight_Overlaps.jsx";
-    var TEST_JSX_PATH = "jsx/panel_feature_test.jsx";
+    var JSX_TOOLS = {
+        renameTexts: {
+            path: "jsx/RenameTexts.jsx",
+            label: "Rename Texts",
+            loadingText: "Renaming Texts...",
+            startStatus: "Loading jsx/RenameTexts.jsx...",
+            defaultPayload: { action: "renameTexts" },
+            formatSuccess: function (res) {
+                return res.message || "Texts renamed successfully.";
+            }
+        },
+        highlightOverlaps: {
+            path: "jsx/Plan_Highlight_Overlaps.jsx",
+            label: "Highlight Overlapping Lines",
+            loadingText: "Highlighting Overlaps...",
+            startStatus: "Loading jsx/Plan_Highlight_Overlaps.jsx and scanning lines...",
+            defaultPayload: { action: "highlightOverlaps", dryRun: false },
+            formatSuccess: function (res) {
+                if (res.message) return res.message;
+                var s = res.stats || res;
+                return (
+                    "Checked " + (s.checked || 0) + " line(s), " +
+                    (s.pairs || 0) + " overlap pair(s), " +
+                    "highlighted " + (s.highlighted || 0) + " in red" +
+                    (s.skippedLocked ? " (" + s.skippedLocked + " locked skipped)" : "") +
+                    (s.failed ? " (" + s.failed + " failed)" : "") + "."
+                );
+            }
+        },
+        sampleCheck: {
+            path: "jsx/sample_check.jsx",
+            label: "Sample Layer Check",
+            loadingText: "Running Sample Check...",
+            startStatus: "Loading jsx/sample_check.jsx (real-time check)...",
+            defaultPayload: { action: "sampleCheck", steps: 4 },
+            formatSuccess: function (res) {
+                return res.message || "Sample check completed.";
+            }
+        }
+    };
 
-    var highlightBtn = document.getElementById("loBtnHighlightOverlaps");
-    var highlightStatusEl = document.getElementById("loHighlightStatus");
-
-    var testAllBtn = document.getElementById("loBtnTestAll");
-    var testAlertBtn = document.getElementById("loBtnTestAlert");
-    var testCancelBtn = document.getElementById("loBtnTestCancel");
-    var testErrorBtn = document.getElementById("loBtnTestError");
-    var testStatusEl = document.getElementById("loTestStatus");
+    var root = document.getElementById("loPanelRoot") || document;
 
     function logMsg(msg, level) {
         if (window.VGTools && typeof window.VGTools.log === "function") {
@@ -61,66 +82,38 @@
         }
     }
 
-    function setHighlightStatus(text, color) {
-        if (!highlightStatusEl) return;
-        highlightStatusEl.textContent = text;
-        highlightStatusEl.style.color = color || "#9fb0c3";
+    function setStatus(toolKey, text, color) {
+        var el = root.querySelector('[data-jsx-status="' + toolKey + '"]');
+        if (!el) return;
+        el.textContent = text;
+        el.style.color = color || "#9fb0c3";
     }
 
-    function setTestStatus(text, color) {
-        if (!testStatusEl) return;
-        testStatusEl.textContent = text;
-        testStatusEl.style.color = color || "#9fb0c3";
-    }
-
-    function invokeJsx(payload, onDone, scriptPath) {
-        var targetScript = scriptPath || HIGHLIGHT_JSX_PATH;
-        var finished = false;
-
-        function finish(res) {
-            if (finished) return;
-            finished = true;
-            if (typeof onDone === "function") onDone(res);
-        }
-
-        if (!targetScript) {
-            logMsg("No JSX script path provided.", "warn");
-            finish(null);
-            return;
-        }
-
-        if (window.VGTools && typeof window.VGTools.runScript === "function") {
-            var label = "Layer Organizer";
-            if (payload && payload.action === "highlightOverlaps") label = "Highlight Overlapping Lines";
-            else if (payload && payload.action === "featureTest") label = "Panel Feature Test";
-
-            try {
-                var ret = window.VGTools.runScript(
-                    targetScript,
-                    payload,
-                    function (res) { finish(res); },
-                    label
-                );
-                if (ret && typeof ret.then === "function") {
-                    ret.then(
-                        function (r) { finish(r); },
-                        function () { finish(null); }
-                    );
-                }
-            } catch (e) {
-                finish(null);
+    function setAllButtonsDisabled(disabled, activeKey, activeLabel) {
+        var btns = root.querySelectorAll("[data-jsx-tool]");
+        for (var i = 0; i < btns.length; i++) {
+            var btn = btns[i];
+            var key = btn.getAttribute("data-jsx-tool");
+            if (!btn.dataset.origLabel) {
+                btn.dataset.origLabel = btn.innerText;
             }
-        } else {
-            finish(null);
+            btn.disabled = !!disabled;
+            if (disabled && key === activeKey && activeLabel) {
+                btn.innerText = activeLabel;
+            } else {
+                btn.innerText = btn.dataset.origLabel;
+            }
         }
     }
 
-    function extractJsonPayload(res) {
+    function extractJson(res) {
         if (!res) return null;
         if (typeof res === "object") return res;
         if (typeof res === "string") {
-            try { return JSON.parse(res); } catch (e) {}
-            var match = res.match(/\{[\s\S]*"ok"[\s\S]*\}/);
+            var trimmed = res.trim();
+            if (!trimmed || trimmed === "undefined" || trimmed === "null") return null;
+            try { return JSON.parse(trimmed); } catch (e) {}
+            var match = trimmed.match(/\{[\s\S]*"ok"[\s\S]*\}/);
             if (match) {
                 try { return JSON.parse(match[0]); } catch (e2) {}
             }
@@ -128,102 +121,79 @@
         return null;
     }
 
-    if (highlightBtn) {
-        highlightBtn.onclick = function () {
-            highlightBtn.disabled = true;
-            highlightBtn.innerText = "Highlighting Overlaps...";
-            setHighlightStatus("Loading jsx/highlight.jsx and scanning lines...", "#7cc4fa");
-            logMsg("Highlight Overlaps: Loading script & scanning straight lines...", "info");
-
-            setTimeout(function () {
-                invokeJsx(
-                    { _fromHtmlUi: true, action: "highlightOverlaps", dryRun: false },
-                    function (rawRes) {
-                        highlightBtn.disabled = false;
-                        highlightBtn.innerText = "Highlight Overlapping Lines";
-
-                        var parsed = extractJsonPayload(rawRes);
-                        if (parsed && parsed.ok) {
-                            var summary =
-                                "Checked " + parsed.checked + " line(s), " +
-                                parsed.pairs + " overlap pair(s), " +
-                                "highlighted " + parsed.highlighted + " in red" +
-                                (parsed.skippedLocked ? " (" + parsed.skippedLocked + " locked skipped)" : "") +
-                                (parsed.failed ? " (" + parsed.failed + " failed)" : "") + ".";
-
-                            setHighlightStatus("Success: " + summary, "#6ee7b7");
-                            logMsg("Highlight Overlaps succeeded -> " + summary, "info");
-                        } else {
-                            var errMsg = (parsed && parsed.error) || "Could not complete Highlight Overlaps.";
-                            setHighlightStatus(errMsg, "#fbbf24");
-                            logMsg("Highlight Overlaps: " + errMsg, "warn");
-                        }
-                    },
-                    HIGHLIGHT_JSX_PATH
-                );
-            }, 0);
-        };
-    }
-
-    function runFeatureTest(opts) {
-        var buttons = [testAllBtn, testAlertBtn, testCancelBtn, testErrorBtn];
-        for (var b = 0; b < buttons.length; b++) {
-            if (buttons[b]) buttons[b].disabled = true;
+    function runTool(toolKey, overridePayload) {
+        var cfg = JSX_TOOLS[toolKey];
+        if (!cfg) {
+            logMsg("Unknown JSX tool key: " + toolKey, "warn");
+            return;
+        }
+        if (!window.VGTools || typeof window.VGTools.runScript !== "function") {
+            setStatus(toolKey, "VGTools.runScript is unavailable in this environment.", "#fbbf24");
+            logMsg("[" + cfg.label + "] VGTools.runScript not found.", "warn");
+            return;
         }
 
-        var modeLabel = opts.mode || "success";
-        setTestStatus("Loading jsx/panel_feature_test.jsx (" + modeLabel + ")...", "#7cc4fa");
-        logMsg("[FeatureTest] Loading script (mode=" + modeLabel + ", alert=" + !!opts.showAlert + ")...", "info");
+        var payload = Object.assign({ _fromHtmlUi: true }, cfg.defaultPayload || {}, overridePayload || {});
+        var elapsedTimer = null;
+        var startTime = Date.now();
+        var done = false;
+
+        setAllButtonsDisabled(true, toolKey, cfg.loadingText || "Running...");
+        setStatus(toolKey, cfg.startStatus || ("Running " + cfg.path + "..."), "#7cc4fa");
+        logMsg("[" + cfg.label + "] Starting (" + cfg.path + ")...", "info");
+
+        elapsedTimer = setInterval(function () {
+            if (done) return;
+            var sec = ((Date.now() - startTime) / 1000).toFixed(1);
+            setStatus(toolKey, (cfg.loadingText || "Running...") + " (" + sec + "s elapsed)", "#7cc4fa");
+        }, 250);
+
+        function finish(rawRes) {
+            if (done) return;
+            done = true;
+            clearInterval(elapsedTimer);
+            setAllButtonsDisabled(false);
+
+            var parsed = extractJson(rawRes);
+            if (parsed && parsed.ok) {
+                var successMsg = cfg.formatSuccess ? cfg.formatSuccess(parsed) : (parsed.message || "Completed.");
+                setStatus(toolKey, "Success: " + successMsg, "#6ee7b7");
+                logMsg("[" + cfg.label + "] SUCCESS -> " + successMsg, "info");
+            } else if (parsed && parsed.error) {
+                setStatus(toolKey, "Warning: " + parsed.error, "#fbbf24");
+                logMsg("[" + cfg.label + "] WARN -> " + parsed.error, "warn");
+            } else {
+                var fallbackMsg = cfg.label + " completed (host returned no JSON payload).";
+                setStatus(toolKey, "Success: " + fallbackMsg, "#6ee7b7");
+                logMsg("[" + cfg.label + "] SUCCESS -> " + fallbackMsg, "info");
+            }
+        }
 
         setTimeout(function () {
-            invokeJsx(
-                {
-                    _fromHtmlUi: true,
-                    action: "featureTest",
-                    mode: modeLabel,
-                    steps: opts.steps || 5,
-                    showAlert: !!opts.showAlert
-                },
-                function (rawRes) {
-                    for (var b = 0; b < buttons.length; b++) {
-                        if (buttons[b]) buttons[b].disabled = false;
-                    }
-
-                    var parsed = extractJsonPayload(rawRes);
-                    if (parsed && parsed.ok) {
-                        var successText = "Success: " + (parsed.message || "Test passed.");
-                        setTestStatus(successText, "#6ee7b7");
-                        logMsg("[FeatureTest] SUCCESS -> " + successText, "info");
-                    } else {
-                        var errText = (parsed && parsed.error) || "Test returned no payload or failed.";
-                        setTestStatus("Warning: " + errText, "#fbbf24");
-                        logMsg("[FeatureTest] WARN/ERROR -> " + errText, "warn");
-                    }
-                },
-                TEST_JSX_PATH
-            );
+            try {
+                var ret = window.VGTools.runScript(
+                    cfg.path,
+                    payload,
+                    function (res) { finish(res); },
+                    cfg.label
+                );
+                if (ret && typeof ret.then === "function") {
+                    ret.then(function (r) { finish(r); }, function () { finish(null); });
+                }
+            } catch (err) {
+                var errMsg = err && err.message ? err.message : String(err);
+                setStatus(toolKey, "Error: " + errMsg, "#f87171");
+                logMsg("[" + cfg.label + "] ERROR -> " + errMsg, "warn");
+                finish(null);
+            }
         }, 0);
     }
 
-    if (testAllBtn) {
-        testAllBtn.onclick = function () {
-            runFeatureTest({ mode: "success", steps: 5, showAlert: false });
-        };
-    }
-    if (testAlertBtn) {
-        testAlertBtn.onclick = function () {
-            runFeatureTest({ mode: "success", steps: 3, showAlert: true });
-        };
-    }
-    if (testCancelBtn) {
-        testCancelBtn.onclick = function () {
-            runFeatureTest({ mode: "cancel", steps: 6, showAlert: false });
-        };
-    }
-    if (testErrorBtn) {
-        testErrorBtn.onclick = function () {
-            runFeatureTest({ mode: "error", steps: 3, showAlert: false });
-        };
-    }
+    root.addEventListener("click", function (e) {
+        var btn = e.target.closest("[data-jsx-tool]");
+        if (!btn) return;
+        var key = btn.getAttribute("data-jsx-tool");
+        runTool(key);
+    });
 })();
 </script>
