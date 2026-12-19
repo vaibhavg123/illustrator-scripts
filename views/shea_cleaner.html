@@ -26,6 +26,15 @@
             <b>How to use:</b> Click to convert broken dash pieces into real dashed lines (3 pt dash / 2 pt gap).
         </p>
     </div>
+
+    <div style="margin-bottom:10px;">
+        <button type="button" class="tool-btn secondary" style="width:100%;" data-jsx="jsx/fill_to_line.jsx">
+            Fill to Centerline
+        </button>
+        <p style="font-size:11px; color:#9fb0c3; margin:5px 0 0 0; line-height:1.4;">
+            <b>How to use:</b> Select closed filled shapes (bands, slivers, walls) and click <b>"Fill to Centerline"</b>.
+        </p>
+    </div>
 </div>
 
 <script>
@@ -73,7 +82,6 @@
         return null;
     }
 
-    // Universal function: works for any button with data-jsx="jsx/YourNewScript.jsx"
     function bindJsxButtons(container, getPayload) {
         var root = container || document;
         if (root.dataset.jsxBound === "true") return;
