@@ -32,6 +32,23 @@
     var incoming = readExternalPayload() || {};
     var mode = String(incoming.mode || "standards");
 
+    function centerParagraphKeepPos(item) {
+        if (!item || item.typename !== "TextFrame") return false;
+        var wasLocked = false;
+        try {
+            wasLocked = item.locked;
+            if (wasLocked) item.locked = false;
+            var savedPos = item.position;
+            item.textRange.justification = Justification.CENTER;
+            item.position = savedPos;
+            if (wasLocked) item.locked = true;
+            return true;
+        } catch (e) {
+            try { item.locked = wasLocked; } catch (e2) {}
+            return false;
+        }
+    }
+
     function runAlignCenter() {
         var sel = doc.selection;
         if (!sel || sel.length < 2) {
@@ -84,6 +101,11 @@
 
         // Use the topmost object's horizontal center as the alignment anchor
         var baseObj = objects[0];
+        var centeredCount = 0;
+        if (centerParagraphKeepPos(baseObj.item)) {
+            centeredCount++;
+            baseObj.bounds = baseObj.item.visibleBounds;
+        }
         var targetCenterX = (baseObj.bounds[0] + baseObj.bounds[2]) / 2;
 
         // Keep track of the bottom Y of the previous object in the stack
@@ -105,16 +127,22 @@
             // Apply translation to the current object
             currObj.item.translate(shiftX, shiftY);
 
-            // Update currentBottomY based on the newly translated object's bottom bounds for the next item
+            // Center paragraph justification while keeping the newly aligned position
+            if (centerParagraphKeepPos(currObj.item)) {
+                centeredCount++;
+            }
+
+            // Update currentBottomY based on the newly translated/centered object's bottom bounds for the next item
             var updatedBounds = currObj.item.visibleBounds;
             currentBottomY = updatedBounds[3];
         }
 
         var elapsed = ((new Date().getTime() - T0) / 1000).toFixed(2);
-        var summary = "Successfully aligned V " + objects.length + " text objects! Applied Spacing: " + spacing + " pt (" + spacingSource + ") in " + elapsed + "s.";
+        var summary = "Successfully aligned V " + objects.length + " text objects (" + centeredCount + " centered)! Applied Spacing: " + spacing + " pt (" + spacingSource + ") in " + elapsed + "s.";
         var logLines = [
             summary,
             "Objects aligned: " + objects.length,
+            "Paragraphs centered (position preserved): " + centeredCount,
             "Applied Spacing: " + spacing + " pt",
             "Source: " + spacingSource
         ];
