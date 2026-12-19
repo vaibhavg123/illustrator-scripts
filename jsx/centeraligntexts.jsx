@@ -12,7 +12,7 @@ if (sel.length < 2) {
     var spacingSource;
 
     if (typeof panelInput === "undefined" || panelInput === null || String(panelInput).replace(/\s+/g, "") === "") {
-        spacing = -1; // Default fallback value requested (-1pt)
+        spacing = 0; // Default fallback value requested (-1pt)
         spacingSource = "Default (-1pt)";
     } else {
         spacing = Number(panelInput);
