@@ -1,0 +1,233 @@
+<!-- views/layer_organizer.html -->
+<div class="custom-card" id="loPanelRoot">
+    <!-- Rename Texts -->
+    <div style="margin-bottom:10px;">
+        <button type="button" class="tool-btn secondary" style="width:100%;"
+                data-jsx="jsx/RenameTexts.jsx">
+            Rename Texts
+        </button>
+        <p style="font-size:11px; color:#9fb0c3; margin:5px 0 0 0; line-height:1.4;">
+            <b>How to use:</b> Select all Texts and then click <b>"Rename Texts"</b>.
+        </p>
+    </div>
+
+    <!-- Highlight Overlapping Lines (Live) -->
+    <div style="margin-bottom:10px;">
+        <button type="button" class="tool-btn secondary" style="width:100%;"
+                data-jsx="jsx/Plan_Highlight_Overlaps.jsx"
+                data-dry-run="false">
+            Highlight Overlapping Lines
+        </button>
+        <p style="font-size:11px; color:#9fb0c3; margin:5px 0 0 0; line-height:1.4;">
+            <b>How to use:</b> Click to highlight overlapping straight lines in red (shorter/top line flagged).
+        </p>
+    </div>
+
+    <!-- Highlight Overlapping Lines (Dry Run) -->
+    <div style="margin-bottom:10px;">
+        <button type="button" class="tool-btn secondary" style="width:100%;"
+                data-jsx="jsx/Plan_Highlight_Overlaps.jsx"
+                data-dry-run="true">
+            Highlight Overlaps (Dry Run)
+        </button>
+        <p style="font-size:11px; color:#9fb0c3; margin:5px 0 0 0; line-height:1.4;">
+            <b>How to use:</b> Scans and counts overlapping straight lines without changing stroke colors.
+        </p>
+    </div>
+
+    <!-- Convert Dashes -->
+    <div style="margin-bottom:10px;">
+        <button type="button" class="tool-btn secondary" style="width:100%;"
+                data-jsx="jsx/convert_dash.jsx">
+            Convert Dashes (3-2)
+        </button>
+        <p style="font-size:11px; color:#9fb0c3; margin:5px 0 0 0; line-height:1.4;">
+            <b>How to use:</b> Click to convert broken dash pieces into real dashed lines (3 pt dash / 2 pt gap).
+        </p>
+    </div>
+
+    <!-- Fill to Centerline -->
+    <div style="margin-bottom:10px;">
+        <button type="button" class="tool-btn secondary" style="width:100%;"
+                data-jsx="jsx/fill_to_line.jsx">
+            Fill to Centerline
+        </button>
+        <p style="font-size:11px; color:#9fb0c3; margin:5px 0 0 0; line-height:1.4;">
+            <b>How to use:</b> Select closed filled shapes (bands, slivers, walls) and click <b>"Fill to Centerline"</b>.
+        </p>
+    </div>
+
+    <!-- Organize & Sort Texts (Live) -->
+    <div style="margin-bottom:10px;">
+        <button type="button" class="tool-btn secondary" style="width:100%;"
+                data-jsx="jsx/text_organizer.jsx"
+                data-dry-run="false">
+            Organize Texts (Live)
+        </button>
+        <p style="font-size:11px; color:#9fb0c3; margin:5px 0 0 0; line-height:1.4;">
+            <b>How to use:</b> Replaces text abbreviations, splits mixed frames, and moves text onto rule layers.
+        </p>
+    </div>
+
+    <!-- Organize & Sort Texts (Dry Run) -->
+    <div style="margin-bottom:10px;">
+        <button type="button" class="tool-btn secondary" style="width:100%;"
+                data-jsx="jsx/text_organizer.jsx"
+                data-dry-run="true">
+            Organize Texts (Dry Run)
+        </button>
+        <p style="font-size:11px; color:#9fb0c3; margin:5px 0 0 0; line-height:1.4;">
+            <b>How to use:</b> Analyses text and writes a report to Desktop without modifying layers.
+        </p>
+    </div>
+</div>
+
+<script>
+(function () {
+    function logMsg(msg, level) {
+        if (window.VGTools && typeof window.VGTools.log === "function") {
+            window.VGTools.log(msg, level || "info");
+        }
+    }
+
+    function getStatusEl(btn) {
+        var wrapper = btn.parentElement;
+        return wrapper ? wrapper.querySelector("p") : null;
+    }
+
+    function setStatus(statusEl, text, color) {
+        if (!statusEl) return;
+        statusEl.textContent = text;
+        statusEl.style.color = color || "#9fb0c3";
+    }
+
+    function setButtonsBusy(container, busy, activeBtn, labelText) {
+        var btns = container.querySelectorAll("button[data-jsx]");
+        for (var i = 0; i < btns.length; i++) {
+            var b = btns[i];
+            if (!b.dataset.origLabel) b.dataset.origLabel = b.innerText.trim();
+            b.disabled = !!busy;
+            b.innerText = (busy && b === activeBtn && labelText) ? labelText : b.dataset.origLabel;
+        }
+    }
+
+    function parseDatasetValue(val) {
+        if (val === "true") return true;
+        if (val === "false") return false;
+        if (val !== "" && !isNaN(Number(val))) return Number(val);
+        if (typeof val === "string" && ((val.charAt(0) === "{" && val.charAt(val.length - 1) === "}") ||
+            (val.charAt(0) === "[" && val.charAt(val.length - 1) === "]"))) {
+            try { return JSON.parse(val); } catch (e) {}
+        }
+        return val;
+    }
+
+    function getButtonPayload(btn) {
+        var out = {};
+        var ds = btn.dataset || {};
+        for (var k in ds) {
+            if (!ds.hasOwnProperty(k)) continue;
+            if (k === "jsx" || k === "origLabel" || k === "jsxBound") continue;
+            out[k] = parseDatasetValue(ds[k]);
+        }
+        return out;
+    }
+
+    function parseResult(raw) {
+        if (!raw) return null;
+        if (typeof raw === "object") return raw;
+        if (typeof raw === "string") {
+            var s = raw.trim();
+            if (!s || s === "undefined" || s === "null") return null;
+            try { return JSON.parse(s); } catch (e) {}
+            var m = s.match(/\{[\s\S]*\}/);
+            if (m) {
+                try { return JSON.parse(m[0]); } catch (e2) {}
+            }
+            return { ok: true, message: s };
+        }
+        return null;
+    }
+
+    function bindJsxButtons(container, getPayload) {
+        var root = container || document;
+        if (root.dataset.jsxBound === "true") return;
+        root.dataset.jsxBound = "true";
+
+        root.addEventListener("click", function (e) {
+            var btn = e.target.closest("button[data-jsx]");
+            if (!btn) return;
+
+            var jsxPath = (btn.getAttribute("data-jsx") || "").trim();
+            if (!jsxPath) return;
+
+            var label = btn.dataset.origLabel || btn.innerText.trim() || jsxPath;
+            var statusEl = getStatusEl(btn);
+
+            if (!window.VGTools || typeof window.VGTools.runScript !== "function") {
+                setStatus(statusEl, "VGTools.runScript is not available.", "#fbbf24");
+                logMsg("[" + label + "] VGTools.runScript not available.", "warn");
+                return;
+            }
+
+            var done = false;
+            var startTime = Date.now();
+            setButtonsBusy(root, true, btn, "Running " + label + "...");
+            setStatus(statusEl, "Loading " + jsxPath + "...", "#7cc4fa");
+            logMsg("[" + label + "] Loading " + jsxPath + "...", "info");
+
+            var timer = setInterval(function () {
+                if (done) return;
+                var sec = ((Date.now() - startTime) / 1000).toFixed(1);
+                setStatus(statusEl, "Running " + jsxPath + " (" + sec + "s)...", "#7cc4fa");
+            }, 250);
+
+            function finish(rawRes) {
+                if (done) return;
+                done = true;
+                clearInterval(timer);
+                setButtonsBusy(root, false);
+
+                var parsed = parseResult(rawRes);
+                if (parsed && parsed.ok === false) {
+                    var errText = parsed.error || parsed.message || (label + " failed.");
+                    setStatus(statusEl, "Warning: " + errText, "#fbbf24");
+                    logMsg("[" + label + "] WARN -> " + errText, "warn");
+                    return;
+                }
+
+                var okText =
+                    (parsed && (parsed.message || parsed.summary)) ||
+                    (label + " completed successfully.");
+                setStatus(statusEl, "Success: " + okText, "#6ee7b7");
+                logMsg("[" + label + "] SUCCESS -> " + okText, "info");
+            }
+
+            var attrPayload = getButtonPayload(btn);
+            var extra = (typeof getPayload === "function") ? (getPayload(btn, jsxPath) || {}) : {};
+            var payload = Object.assign({ _fromHtmlUi: true }, attrPayload, extra);
+
+            setTimeout(function () {
+                try {
+                    var ret = window.VGTools.runScript(
+                        jsxPath,
+                        payload,
+                        function (res) { finish(res); },
+                        label
+                    );
+                    if (ret && typeof ret.then === "function") {
+                        ret.then(function (r) { finish(r); }, function () { finish(null); });
+                    }
+                } catch (err) {
+                    var errMsg = (err && err.message) ? err.message : String(err);
+                    setStatus(statusEl, "Error: " + errMsg, "#f87171");
+                    logMsg("[" + label + "] ERROR -> " + errMsg, "warn");
+                    finish(null);
+                }
+            }, 0);
+        });
+    }
+
+    bindJsxButtons(document.getElementById("loPanelRoot") || document);
+})();
+</script>
