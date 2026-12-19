@@ -77,21 +77,8 @@
                     style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;" />
             </div>
 
-            <!-- Spacing input for Align Center -->
-            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:4px; padding-top:8px; border-top:1px solid rgba(255,255,255,0.1);">
-                <label for="loAlignSpacing" style="font-size:11px; color:#cbd5e1;">Vertical Spacing</label>
-                <div style="display:flex; align-items:center; gap:5px;">
-                    <input id="loAlignSpacing" type="text" inputmode="decimal" value="0" placeholder="-1" autocomplete="off"
-                        style="width:74px; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;" />
-                    <span style="font-size:11px; color:#9fb0c3;">pt</span>
-                </div>
-            </div>
-
-            <div class="action-btn-row" style="display:flex; flex-direction:column; align-items:flex-start; gap:8px; margin-top:4px;">
-                <div style="display:flex; flex-wrap:wrap; gap:6px; width:100%;">
-                    <button type="button" class="tool-btn secondary" data-jsx="jsx/apply_standards.jsx" data-action="standards">Apply Standards</button>
-                    <button type="button" class="tool-btn secondary" data-jsx="jsx/apply_standards.jsx" data-action="align">Align Center</button>
-                </div>
+            <div class="action-btn-row" style="display:flex; flex-direction:column; align-items:flex-start; gap:8px; margin-top:6px;">
+                <button type="button" class="tool-btn secondary" data-jsx="jsx/apply_standards.jsx">Apply Standards</button>
 
                 <div class="lo-loading-below" style="display:none; width:100%;">
                     <div class="lo-progress-wrap" style="height:4px; width:100%; background:rgba(255,255,255,0.1); border-radius:999px; overflow:hidden;">
@@ -186,14 +173,8 @@
         activateTab("clean");
     }
 
-    function sanitizeNumberInput(val, allowNegative) {
-        var pattern = allowNegative ? /[^0-9.-]/g : /[^0-9.]/g;
-        var cleaned = String(val || "").replace(pattern, "");
-        if (allowNegative) {
-            var isNeg = cleaned.charAt(0) === "-";
-            cleaned = cleaned.replace(/-/g, "");
-            if (isNeg) cleaned = "-" + cleaned;
-        }
+    function sanitizeNumberInput(val) {
+        var cleaned = String(val || "").replace(/[^0-9.]/g, "");
         var firstDot = cleaned.indexOf(".");
         if (firstDot !== -1) {
             cleaned = cleaned.slice(0, firstDot + 1) + cleaned.slice(firstDot + 1).replace(/\./g, "");
@@ -209,27 +190,16 @@
             if (!inp || inp.dataset.numBound === "true") continue;
             inp.dataset.numBound = "true";
             inp.addEventListener("input", function () {
-                var cleaned = sanitizeNumberInput(this.value, false);
-                if (this.value !== cleaned) this.value = cleaned;
-            });
-        }
-
-        var spacingInp = root.querySelector("#loAlignSpacing");
-        if (spacingInp && spacingInp.dataset.numBound !== "true") {
-            spacingInp.dataset.numBound = "true";
-            spacingInp.addEventListener("input", function () {
-                var cleaned = sanitizeNumberInput(this.value, true);
+                var cleaned = sanitizeNumberInput(this.value);
                 if (this.value !== cleaned) this.value = cleaned;
             });
         }
     }
 
-    function getDimTabPayload(root, btn) {
-        var action = (btn && btn.getAttribute("data-action")) || "standards";
-
+    function getStandardsPayload(root) {
         function readSize(id, fallback) {
             var el = root.querySelector("#" + id);
-            var n = el ? parseFloat(sanitizeNumberInput(el.value, false)) : NaN;
+            var n = el ? parseFloat(sanitizeNumberInput(el.value)) : NaN;
             return (isFinite(n) && n > 0) ? n : fallback;
         }
         function readFont(id, fallback) {
@@ -238,19 +208,7 @@
             return v || fallback;
         }
 
-        var spacingEl = root.querySelector("#loAlignSpacing");
-        var rawSpacing = spacingEl ? sanitizeNumberInput(spacingEl.value, true).trim() : "";
-        var parsedSpacing = (rawSpacing === "" || rawSpacing === "-") ? null : Number(rawSpacing);
-        if (parsedSpacing !== null && !isFinite(parsedSpacing)) parsedSpacing = null;
-
-        try {
-            window.panelInput = parsedSpacing;
-        } catch (eWin) {}
-
         return {
-            mode: action,
-            spacing: parsedSpacing,
-            panelInput: parsedSpacing,
             standards: {
                 rooms: {
                     layerName: "Room Names",
@@ -327,10 +285,10 @@
         function updateCalculation() {
             if (!in1 || !in2 || !resultEl || !msgEl) return;
 
-            var s1 = sanitizeNumberInput(in1.value, false);
+            var s1 = sanitizeNumberInput(in1.value);
             if (in1.value !== s1) in1.value = s1;
 
-            var s2 = sanitizeNumberInput(in2.value, false);
+            var s2 = sanitizeNumberInput(in2.value);
             if (in2.value !== s2) in2.value = s2;
 
             if (!s1 || !s2) {
@@ -390,7 +348,7 @@
     }
 
     function getUiEls(btn) {
-        var wrapper = btn.closest(".action-btn-row") || btn.parentElement || document;
+        var wrapper = btn.parentElement || document;
         return {
             loadingBox: wrapper.querySelector(".lo-loading-below"),
             statusEl: wrapper.querySelector(".lo-status") || wrapper.querySelector("p"),
@@ -573,8 +531,8 @@
     bindTabs(panelRoot);
     bindStandardsInputs(panelRoot);
     bindScaleCalculator(panelRoot);
-    bindJsxButtons(panelRoot, function (btn) {
-        return getDimTabPayload(panelRoot, btn);
+    bindJsxButtons(panelRoot, function () {
+        return getStandardsPayload(panelRoot);
     });
 })();
 </script>
