@@ -1,6 +1,8 @@
 #target illustrator
-    
+
 (function () {
+    var DEFAULT_SPACING = 0;
+
     if (app.documents.length === 0) {
         var noDocMsg = "Open a document first.";
         return JSON.stringify({ ok: false, error: noDocMsg, message: noDocMsg, log: [noDocMsg] });
@@ -8,6 +10,10 @@
 
     var doc = app.activeDocument;
     var T0 = new Date().getTime();
+
+    function trimStr(v) {
+        return String(v === undefined || v === null ? "" : v).replace(/^\s+|\s+$/g, "");
+    }
 
     function jsonEscape(str) {
         return String(str)
@@ -17,16 +23,92 @@
             .replace(/\n/g, "\\n");
     }
 
-    function readExternalPayload() {
-        try {
-            if (typeof $.global !== "undefined" && $.global.VG_PAYLOAD) {
-                if (typeof $.global.VG_PAYLOAD === "string") {
-                    return eval("(" + $.global.VG_PAYLOAD + ")");
+    function parseJsonSafe(raw) {
+        if (!raw) return null;
+        if (typeof raw === "object") return raw;
+        if (typeof raw === "string") {
+            var s = trimStr(raw);
+            if (!s) return null;
+            try {
+                if (typeof JSON !== "undefined" && typeof JSON.parse === "function") {
+                    return JSON.parse(s);
                 }
-                return $.global.VG_PAYLOAD;
+            } catch (e1) {}
+            try {
+                return eval("(" + s + ")");
+            } catch (e2) {}
+        }
+        return null;
+    }
+
+    function readExternalPayload() {
+        var payloadNames = ["VG_PAYLOAD", "panelPayload", "vgPayload", "scriptPayload", "payload", "inputPayload"];
+        for (var i = 0; i < payloadNames.length; i++) {
+            var name = payloadNames[i];
+            var parsed = null;
+            try {
+                if (typeof $.global !== "undefined" && typeof $.global[name] !== "undefined") {
+                    parsed = parseJsonSafe($.global[name]);
+                }
+            } catch (e1) {}
+            if (!parsed) {
+                try {
+                    parsed = parseJsonSafe(eval(name));
+                } catch (e2) {}
             }
-        } catch (e) {}
+            if (parsed && typeof parsed === "object") {
+                return parsed;
+            }
+        }
         return {};
+    }
+
+    function extractSpacing(payloadObj) {
+        var candidates = [];
+
+        if (payloadObj && typeof payloadObj === "object") {
+            if (typeof payloadObj.spacingPt !== "undefined") candidates.push({ val: payloadObj.spacingPt, label: "Panel Input" });
+            if (typeof payloadObj.panelInput !== "undefined") candidates.push({ val: payloadObj.panelInput, label: "Panel Input" });
+            if (typeof payloadObj.spacing !== "undefined") candidates.push({ val: payloadObj.spacing, label: "Panel Input" });
+            if (payloadObj.align && typeof payloadObj.align.spacingPt !== "undefined") {
+                candidates.push({ val: payloadObj.align.spacingPt, label: "Panel Input" });
+            }
+        }
+
+        var directNames = ["spacingPt", "panelInput", "alignSpacing"];
+        for (var j = 0; j < directNames.length; j++) {
+            var dName = directNames[j];
+            try {
+                if (typeof $.global !== "undefined" && typeof $.global[dName] !== "undefined") {
+                    candidates.push({ val: $.global[dName], label: "Panel Input" });
+                }
+            } catch (e1) {}
+            try {
+                var dVal = eval(dName);
+                if (typeof dVal !== "undefined") {
+                    candidates.push({ val: dVal, label: "Panel Input" });
+                }
+            } catch (e2) {}
+        }
+
+        for (var k = 0; k < candidates.length; k++) {
+            var c = candidates[k];
+            if (c.val === null || typeof c.val === "undefined") continue;
+            var str = trimStr(c.val);
+            if (!str) continue;
+            var num = Number(str);
+            if (!isNaN(num) && isFinite(num)) {
+                return {
+                    spacing: num,
+                    source: c.label + " (" + num + "pt)"
+                };
+            }
+        }
+
+        return {
+            spacing: DEFAULT_SPACING,
+            source: "Default (" + DEFAULT_SPACING + "pt)"
+        };
     }
 
     var incoming = readExternalPayload() || {};
@@ -35,12 +117,8 @@
     function pickSpec(key, defaultLayer, defaultSize, defaultFont) {
         var entry = stdIn[key] || {};
         var sz = parseFloat(entry.sizePt);
-        var fn = (entry.fontName !== undefined && entry.fontName !== null)
-            ? String(entry.fontName).replace(/^\s+|\s+$/g, "")
-            : "";
-        var ln = (entry.layerName !== undefined && entry.layerName !== null)
-            ? String(entry.layerName).replace(/^\s+|\s+$/g, "")
-            : "";
+        var fn = trimStr(entry.fontName);
+        var ln = trimStr(entry.layerName);
         return {
             key: key,
             layerName: ln || defaultLayer,
@@ -81,7 +159,7 @@
     }
 
     function resolveTextFont(fontName) {
-        var target = String(fontName || "Arial").replace(/^\s+|\s+$/g, "");
+        var target = trimStr(fontName) || "Arial";
         var lower = target.toLowerCase();
         var candidates = [
             target,
@@ -108,6 +186,14 @@
             } catch (e2) {}
         }
         return null;
+    }
+
+    // Snapshot selection and layer states before modifying layers
+    var initialSelection = [];
+    if (doc.selection && doc.selection.length > 0) {
+        for (var initIdx = 0; initIdx < doc.selection.length; initIdx++) {
+            initialSelection.push(doc.selection[initIdx]);
+        }
     }
 
     var LSTATE = [];
@@ -190,17 +276,79 @@
         logLines.push(detail);
     }
 
+    // Restore selection and run vertical alignment on selected objects (if 2+ selected)
     doc.selection = null;
+    var validSelected = [];
+    for (var r = 0; r < initialSelection.length; r++) {
+        try {
+            var selItem = initialSelection[r];
+            if (selItem && selItem.parent) {
+                selItem.selected = true;
+                validSelected.push(selItem);
+            }
+        } catch (eSel) {}
+    }
+
+    var spInfo = extractSpacing(incoming);
+    var spacing = spInfo.spacing;
+    var spacingSource = spInfo.source;
+    var alignedCount = 0;
+
+    if (validSelected.length >= 2) {
+        var objects = [];
+        for (var i = 0; i < validSelected.length; i++) {
+            var item = validSelected[i];
+            var b = item.visibleBounds; // [left, top, right, bottom]
+            objects.push({
+                item: item,
+                bounds: b,
+                width: b[2] - b[0],
+                height: b[1] - b[3]
+            });
+        }
+
+        // Sort top-to-bottom (Illustrator Y increases upward)
+        objects.sort(function (a, b) {
+            return b.bounds[1] - a.bounds[1];
+        });
+
+        var baseObj = objects[0];
+        var targetCenterX = (baseObj.bounds[0] + baseObj.bounds[2]) / 2;
+        var currentBottomY = baseObj.bounds[3];
+
+        for (var idx = 1; idx < objects.length; idx++) {
+            var currObj = objects[idx];
+            var cb = currObj.bounds;
+
+            var currCenterX = (cb[0] + cb[2]) / 2;
+            var shiftX = targetCenterX - currCenterX;
+
+            var targetTopY = currentBottomY - spacing;
+            var shiftY = targetTopY - cb[1];
+
+            currObj.item.translate(shiftX, shiftY);
+
+            var updatedBounds = currObj.item.visibleBounds;
+            currentBottomY = updatedBounds[3];
+        }
+
+        alignedCount = objects.length;
+        logLines.push("Vertical align: aligned " + alignedCount + " selected objects (" + spacing + " pt, " + spacingSource + ")");
+    } else {
+        logLines.push("Vertical align: skipped (select at least 2 objects; spacing=" + spacing + " pt, " + spacingSource + ")");
+    }
+
     restoreLayers();
 
     var elapsed = ((new Date().getTime() - T0) / 1000).toFixed(2);
     var summary = "Applied standards to " + totalUpdated + " of " + totalSelected +
-        " text frames across 4 layers in " + elapsed + "s.";
+        " text frames" + (alignedCount >= 2 ? " and aligned " + alignedCount + " objects (" + spacing + " pt)" : "") +
+        " in " + elapsed + "s.";
     var fullLog = [summary].concat(logLines);
 
     var jsonParts = [];
-    for (var i = 0; i < fullLog.length; i++) {
-        jsonParts.push('"' + jsonEscape(fullLog[i]) + '"');
+    for (var p = 0; p < fullLog.length; p++) {
+        jsonParts.push('"' + jsonEscape(fullLog[p]) + '"');
     }
 
     return '{"ok":true,"message":"' + jsonEscape(summary) + '","summary":"' + jsonEscape(summary) + '","log":[' + jsonParts.join(",") + ']}';
