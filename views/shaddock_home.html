@@ -18,6 +18,11 @@
 
         <div class="action-btn-row" style="margin-top:10px;">
             <button type="button" class="tool-btn secondary" data-jsx="jsx/sh_clean.jsx">Start Cleaning</button>
+
+            <div class="lo-progress-wrap" style="display:none; margin-top:8px; height:4px; width:100%; background:rgba(255,255,255,0.1); border-radius:999px; overflow:hidden;">
+                <div class="lo-progress-bar" style="height:100%; width:25%; background:#7cc4fa; border-radius:999px; transition:width 0.25s ease;"></div>
+            </div>
+
             <p class="lo-status" style="margin-top:8px; margin-bottom:6px; font-size:11px; color:#9fb0c3;"></p>
             <pre class="lo-log" style="display:none; max-height:140px; overflow:auto; margin:0; padding:6px 8px; font-size:10px; line-height:1.35; background:rgba(0,0,0,0.28); border:1px solid rgba(255,255,255,0.1); border-radius:4px; color:#cbd5e1; white-space:pre-wrap;"></pre>
         </div>
@@ -46,8 +51,23 @@
         var wrapper = btn.parentElement || document;
         return {
             statusEl: wrapper.querySelector(".lo-status") || wrapper.querySelector("p"),
-            logEl: wrapper.querySelector(".lo-log")
+            logEl: wrapper.querySelector(".lo-log"),
+            progressWrap: wrapper.querySelector(".lo-progress-wrap"),
+            progressBar: wrapper.querySelector(".lo-progress-bar")
         };
+    }
+
+    function setLoadingUi(ui, active, pct, text) {
+        if (ui.progressWrap) {
+            ui.progressWrap.style.display = active ? "block" : "none";
+        }
+        if (ui.progressBar && typeof pct === "number") {
+            ui.progressBar.style.width = Math.max(10, Math.min(95, pct)) + "%";
+        }
+        if (ui.statusEl && text) {
+            ui.statusEl.textContent = text;
+            ui.statusEl.style.color = active ? "#7cc4fa" : "#9fb0c3";
+        }
     }
 
     function setStatus(statusEl, text, color) {
@@ -118,28 +138,30 @@
             var jsxPath = (btn.getAttribute("data-jsx") || "").trim();
             if (!jsxPath) return;
 
-            var label = btn.dataset.origLabel || btn.innerText.trim() || jsxPath;
+            var label = btn.dataset.origLabel || btn.innerText.trim() || "Task";
             var ui = getUiEls(btn);
 
             if (!window.VGTools || typeof window.VGTools.runScript !== "function") {
-                setStatus(ui.statusEl, "VGTools.runScript is not available.", "#fbbf24");
-                setLog(ui.logEl, ["VGTools.runScript is not available in this host environment."]);
-                logMsg("[" + label + "] VGTools.runScript not available.", "warn");
+                setLoadingUi(ui, false, 0);
+                setStatus(ui.statusEl, "Action unavailable in this host environment.", "#fbbf24");
+                setLog(ui.logEl, ["Host script runner is not available."]);
+                logMsg("[" + label + "] Script runner unavailable.", "warn");
                 return;
             }
 
             var done = false;
             var startTime = Date.now();
-            setButtonsBusy(root, true, btn, "Running " + label + "...");
-            setStatus(ui.statusEl, "Loading " + jsxPath + "...", "#7cc4fa");
-            setLog(ui.logEl, ["Loading " + jsxPath + "..."]);
-            logMsg("[" + label + "] Loading " + jsxPath + "...", "info");
+            setButtonsBusy(root, true, btn, label + "...");
+            setLoadingUi(ui, true, 18, "Preparing " + label + " (0.0s)...");
+            setLog(ui.logEl, ["Starting " + label + "..."]);
+            logMsg("[" + label + "] Starting...", "info");
 
             var timer = setInterval(function () {
                 if (done) return;
                 var sec = ((Date.now() - startTime) / 1000).toFixed(1);
-                var waitMsg = "Running " + jsxPath + " (" + sec + "s)...";
-                setStatus(ui.statusEl, waitMsg, "#7cc4fa");
+                var pct = Math.min(90, 20 + Math.floor((Date.now() - startTime) / 120));
+                var waitMsg = "Processing document — " + label + " (" + sec + "s)";
+                setLoadingUi(ui, true, pct, waitMsg);
                 setLog(ui.logEl, [waitMsg]);
             }, 250);
 
@@ -147,6 +169,7 @@
                 if (done) return;
                 done = true;
                 clearInterval(timer);
+                setLoadingUi(ui, false, 100);
                 setButtonsBusy(root, false);
 
                 var parsed = parseResult(rawRes);
@@ -187,6 +210,8 @@
                     }
                 } catch (err) {
                     var errMsg = (err && err.message) ? err.message : String(err);
+                    setLoadingUi(ui, false, 0);
+                    setButtonsBusy(root, false);
                     setStatus(ui.statusEl, "Error: " + errMsg, "#f87171");
                     setLog(ui.logEl, ["Error: " + errMsg]);
                     logMsg("[" + label + "] ERROR -> " + errMsg, "warn");
