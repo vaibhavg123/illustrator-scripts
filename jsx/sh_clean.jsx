@@ -46,7 +46,11 @@
             "OPT. CAB",
             "OPT. FREE STANDING TUB",
             "OPT. FRENCH DOORS",
-            "OPT. GAS FIREPLACE = OPT. FIREPLACE"
+    		"OPT. DOORS",
+    		"OPT. DOOR",
+    		"OPT. MUD BENCH",
+    		"OPT. SINK & CAB.",
+            "OPT. FIREPLACE = OPT. FIREPLACE"
         ],
 
         CEILING_PATTERNS: [ /^\d+(\.\d+)?\s*'\s*(-?\s*\d+\s*"?)?\s*CEILING$/i, /^\d+(\.\d+)?\s*FT\.?\s*CEILING$/i ],
