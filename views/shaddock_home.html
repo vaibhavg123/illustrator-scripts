@@ -32,7 +32,64 @@
 
     <!-- TAB 2: DIMENSIONS & TEXT -->
     <div id="loPanelDim" data-tab-panel="dim" style="display:none;">
-        <h4>Dimensions & Text Tools</h4>
+        <h4>Dimensions & Text Standards</h4>
+
+        <div style="display:flex; flex-direction:column; gap:8px; margin-top:10px;">
+            <div style="display:grid; grid-template-columns:1fr 64px 86px; gap:6px; align-items:center; font-size:10px; color:#9fb0c3; padding:0 2px;">
+                <span>Layer / Group</span>
+                <span>Size (pt)</span>
+                <span>Font Name</span>
+            </div>
+
+            <!-- Room Names -->
+            <div style="display:grid; grid-template-columns:1fr 64px 86px; gap:6px; align-items:center;">
+                <label for="loSizeRooms" style="font-size:11px; color:#cbd5e1;">Room Names</label>
+                <input id="loSizeRooms" type="text" inputmode="decimal" value="10" autocomplete="off"
+                    style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;" />
+                <input id="loFontRooms" type="text" value="Arial" autocomplete="off"
+                    style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;" />
+            </div>
+
+            <!-- Dimensions -->
+            <div style="display:grid; grid-template-columns:1fr 64px 86px; gap:6px; align-items:center;">
+                <label for="loSizeDims" style="font-size:11px; color:#cbd5e1;">Dimensions</label>
+                <input id="loSizeDims" type="text" inputmode="decimal" value="8" autocomplete="off"
+                    style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;" />
+                <input id="loFontDims" type="text" value="Arial" autocomplete="off"
+                    style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;" />
+            </div>
+
+            <!-- Ceiling Height -->
+            <div style="display:grid; grid-template-columns:1fr 64px 86px; gap:6px; align-items:center;">
+                <label for="loSizeCeiling" style="font-size:11px; color:#cbd5e1;">Ceiling Height</label>
+                <input id="loSizeCeiling" type="text" inputmode="decimal" value="6" autocomplete="off"
+                    style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;" />
+                <input id="loFontCeiling" type="text" value="Arial" autocomplete="off"
+                    style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;" />
+            </div>
+
+            <!-- Small -->
+            <div style="display:grid; grid-template-columns:1fr 64px 86px; gap:6px; align-items:center;">
+                <label for="loSizeSmall" style="font-size:11px; color:#cbd5e1;">Small</label>
+                <input id="loSizeSmall" type="text" inputmode="decimal" value="5" autocomplete="off"
+                    style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;" />
+                <input id="loFontSmall" type="text" value="Arial" autocomplete="off"
+                    style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;" />
+            </div>
+
+            <div class="action-btn-row" style="display:flex; flex-direction:column; align-items:flex-start; gap:8px; margin-top:6px;">
+                <button type="button" class="tool-btn secondary" data-jsx="jsx/apply_standards.jsx">Apply Standards</button>
+
+                <div class="lo-loading-below" style="display:none; width:100%;">
+                    <div class="lo-progress-wrap" style="height:4px; width:100%; background:rgba(255,255,255,0.1); border-radius:999px; overflow:hidden;">
+                        <div class="lo-progress-bar" style="height:100%; width:20%; background:#7cc4fa; border-radius:999px; transition:width 0.25s ease;"></div>
+                    </div>
+                </div>
+
+                <p class="lo-status" style="display:none; margin:0; font-size:11px; color:#9fb0c3;"></p>
+                <pre class="lo-log" style="display:none; width:100%; box-sizing:border-box; max-height:140px; overflow:auto; margin:0; padding:6px 8px; font-size:10px; line-height:1.35; background:rgba(0,0,0,0.28); border:1px solid rgba(255,255,255,0.1); border-radius:4px; color:#cbd5e1; white-space:pre-wrap;"></pre>
+            </div>
+        </div>
     </div>
 
     <!-- TAB 3: SCALE PERCENTAGE CALCULATOR -->
@@ -123,6 +180,58 @@
             cleaned = cleaned.slice(0, firstDot + 1) + cleaned.slice(firstDot + 1).replace(/\./g, "");
         }
         return cleaned;
+    }
+
+    function bindStandardsInputs(container) {
+        var root = container || document;
+        var sizeIds = ["loSizeRooms", "loSizeDims", "loSizeCeiling", "loSizeSmall"];
+        for (var i = 0; i < sizeIds.length; i++) {
+            var inp = root.querySelector("#" + sizeIds[i]);
+            if (!inp || inp.dataset.numBound === "true") continue;
+            inp.dataset.numBound = "true";
+            inp.addEventListener("input", function () {
+                var cleaned = sanitizeNumberInput(this.value);
+                if (this.value !== cleaned) this.value = cleaned;
+            });
+        }
+    }
+
+    function getStandardsPayload(root) {
+        function readSize(id, fallback) {
+            var el = root.querySelector("#" + id);
+            var n = el ? parseFloat(sanitizeNumberInput(el.value)) : NaN;
+            return (isFinite(n) && n > 0) ? n : fallback;
+        }
+        function readFont(id, fallback) {
+            var el = root.querySelector("#" + id);
+            var v = el ? String(el.value || "").trim() : "";
+            return v || fallback;
+        }
+
+        return {
+            standards: {
+                rooms: {
+                    layerName: "Room Names",
+                    sizePt: readSize("loSizeRooms", 10),
+                    fontName: readFont("loFontRooms", "Arial")
+                },
+                dimensions: {
+                    layerName: "Dimensions",
+                    sizePt: readSize("loSizeDims", 8),
+                    fontName: readFont("loFontDims", "Arial")
+                },
+                ceiling: {
+                    layerName: "Ceiling Height",
+                    sizePt: readSize("loSizeCeiling", 6),
+                    fontName: readFont("loFontCeiling", "Arial")
+                },
+                small: {
+                    layerName: "Small",
+                    sizePt: readSize("loSizeSmall", 5),
+                    fontName: readFont("loFontSmall", "Arial")
+                }
+            }
+        };
     }
 
     function formatScaleValue(num) {
@@ -420,7 +529,10 @@
 
     var panelRoot = document.getElementById("loPanelRoot") || document;
     bindTabs(panelRoot);
+    bindStandardsInputs(panelRoot);
     bindScaleCalculator(panelRoot);
-    bindJsxButtons(panelRoot);
+    bindJsxButtons(panelRoot, function () {
+        return getStandardsPayload(panelRoot);
+    });
 })();
 </script>
