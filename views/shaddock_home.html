@@ -16,15 +16,17 @@
     <div id="loPanelClean" data-tab-panel="clean">
         <h4>Auto Clean PDF File</h4>
 
-        <div class="action-btn-row" style="margin-top:10px;">
+        <div class="action-btn-row" style="display:flex; flex-direction:column; align-items:flex-start; gap:8px; margin-top:10px;">
             <button type="button" class="tool-btn secondary" data-jsx="jsx/sh_clean.jsx">Start Cleaning</button>
 
-            <div class="lo-progress-wrap" style="display:none; margin-top:8px; height:4px; width:100%; background:rgba(255,255,255,0.1); border-radius:999px; overflow:hidden;">
-                <div class="lo-progress-bar" style="height:100%; width:25%; background:#7cc4fa; border-radius:999px; transition:width 0.25s ease;"></div>
+            <div class="lo-loading-below" style="display:none; width:100%;">
+                <div class="lo-progress-wrap" style="height:4px; width:100%; background:rgba(255,255,255,0.1); border-radius:999px; overflow:hidden;">
+                    <div class="lo-progress-bar" style="height:100%; width:20%; background:#7cc4fa; border-radius:999px; transition:width 0.25s ease;"></div>
+                </div>
             </div>
 
-            <p class="lo-status" style="margin-top:8px; margin-bottom:6px; font-size:11px; color:#9fb0c3;"></p>
-            <pre class="lo-log" style="display:none; max-height:140px; overflow:auto; margin:0; padding:6px 8px; font-size:10px; line-height:1.35; background:rgba(0,0,0,0.28); border:1px solid rgba(255,255,255,0.1); border-radius:4px; color:#cbd5e1; white-space:pre-wrap;"></pre>
+            <p class="lo-status" style="display:none; margin:0; font-size:11px; color:#9fb0c3;"></p>
+            <pre class="lo-log" style="display:none; width:100%; box-sizing:border-box; max-height:140px; overflow:auto; margin:0; padding:6px 8px; font-size:10px; line-height:1.35; background:rgba(0,0,0,0.28); border:1px solid rgba(255,255,255,0.1); border-radius:4px; color:#cbd5e1; white-space:pre-wrap;"></pre>
         </div>
     </div>
 
@@ -41,6 +43,37 @@
 
 <script>
 (function () {
+    function bindTabs(container) {
+        var root = container || document;
+        var tabBar = root.querySelector("#loTabBar");
+        if (!tabBar || tabBar.dataset.tabsBound === "true") return;
+        tabBar.dataset.tabsBound = "true";
+
+        var tabs = tabBar.querySelectorAll("button[data-tab]");
+        var panels = root.querySelectorAll("[data-tab-panel]");
+
+        function activateTab(tabName) {
+            for (var i = 0; i < tabs.length; i++) {
+                var isActive = tabs[i].getAttribute("data-tab") === tabName;
+                tabs[i].classList.toggle("secondary", !isActive);
+                tabs[i].setAttribute("aria-selected", isActive ? "true" : "false");
+            }
+            for (var j = 0; j < panels.length; j++) {
+                var panelName = panels[j].getAttribute("data-tab-panel");
+                panels[j].style.display = (panelName === tabName) ? "block" : "none";
+            }
+        }
+
+        tabBar.addEventListener("click", function (e) {
+            var tabBtn = e.target.closest("button[data-tab]");
+            if (!tabBtn) return;
+            var targetTab = tabBtn.getAttribute("data-tab");
+            if (targetTab) activateTab(targetTab);
+        });
+
+        activateTab("clean");
+    }
+
     function logMsg(msg, level) {
         if (window.VGTools && typeof window.VGTools.log === "function") {
             window.VGTools.log(msg, level || "info");
@@ -50,6 +83,7 @@
     function getUiEls(btn) {
         var wrapper = btn.parentElement || document;
         return {
+            loadingBox: wrapper.querySelector(".lo-loading-below"),
             statusEl: wrapper.querySelector(".lo-status") || wrapper.querySelector("p"),
             logEl: wrapper.querySelector(".lo-log"),
             progressWrap: wrapper.querySelector(".lo-progress-wrap"),
@@ -58,6 +92,9 @@
     }
 
     function setLoadingUi(ui, active, pct, text) {
+        if (ui.loadingBox) {
+            ui.loadingBox.style.display = active ? "block" : "none";
+        }
         if (ui.progressWrap) {
             ui.progressWrap.style.display = active ? "block" : "none";
         }
@@ -65,6 +102,7 @@
             ui.progressBar.style.width = Math.max(10, Math.min(95, pct)) + "%";
         }
         if (ui.statusEl && text) {
+            ui.statusEl.style.display = "block";
             ui.statusEl.textContent = text;
             ui.statusEl.style.color = active ? "#7cc4fa" : "#9fb0c3";
         }
@@ -72,7 +110,8 @@
 
     function setStatus(statusEl, text, color) {
         if (!statusEl) return;
-        statusEl.textContent = text;
+        statusEl.style.display = text ? "block" : "none";
+        statusEl.textContent = text || "";
         statusEl.style.color = color || "#9fb0c3";
     }
 
@@ -221,6 +260,8 @@
         });
     }
 
-    bindJsxButtons(document.getElementById("loPanelRoot") || document);
+    var panelRoot = document.getElementById("loPanelRoot") || document;
+    bindTabs(panelRoot);
+    bindJsxButtons(panelRoot);
 })();
 </script>
