@@ -35,6 +35,11 @@
       "html": "views/south_west_cleaner.html"
     },
     {
+      "id": "shaddock_home",
+      "label": "📐 Shaddock Standards",
+      "html": "views/shaddock_home.html"
+    },
+    {
       "id": "new_builder",
       "label": "📐 New Builder Standards",
       "html": "views/new_builder.html"
