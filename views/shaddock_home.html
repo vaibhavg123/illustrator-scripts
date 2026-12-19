@@ -47,7 +47,7 @@
                 <label for="loSizeRooms" style="font-size:11px; color:#cbd5e1;">Room Names</label>
                 <input id="loSizeRooms" type="text" inputmode="decimal" value="10" autocomplete="off"
                     style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;" />
-                <input id="loFontRooms" type="text" value="Arial" autocomplete="off"
+                <input id="loFontRooms" type="text" value="Garamond" autocomplete="off"
                     style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;" />
             </div>
 
@@ -56,7 +56,7 @@
                 <label for="loSizeDims" style="font-size:11px; color:#cbd5e1;">Dimensions</label>
                 <input id="loSizeDims" type="text" inputmode="decimal" value="8" autocomplete="off"
                     style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;" />
-                <input id="loFontDims" type="text" value="Arial" autocomplete="off"
+                <input id="loFontDims" type="text" value="Garamond" autocomplete="off"
                     style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;" />
             </div>
 
@@ -65,7 +65,7 @@
                 <label for="loSizeCeiling" style="font-size:11px; color:#cbd5e1;">Ceiling Height</label>
                 <input id="loSizeCeiling" type="text" inputmode="decimal" value="6" autocomplete="off"
                     style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;" />
-                <input id="loFontCeiling" type="text" value="Arial" autocomplete="off"
+                <input id="loFontCeiling" type="text" value="Garamond" autocomplete="off"
                     style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;" />
             </div>
 
@@ -74,7 +74,7 @@
                 <label for="loSizeSmall" style="font-size:11px; color:#cbd5e1;">Small</label>
                 <input id="loSizeSmall" type="text" inputmode="decimal" value="5" autocomplete="off"
                     style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;" />
-                <input id="loFontSmall" type="text" value="Arial" autocomplete="off"
+                <input id="loFontSmall" type="text" value="Garamond" autocomplete="off"
                     style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;" />
             </div>
 
@@ -296,22 +296,22 @@
                 rooms: {
                     layerName: "Room Names",
                     sizePt: readSize("loSizeRooms", 10),
-                    fontName: readFont("loFontRooms", "Arial")
+                    fontName: readFont("loFontRooms", "Garamond")
                 },
                 dimensions: {
                     layerName: "Dimensions",
                     sizePt: readSize("loSizeDims", 8),
-                    fontName: readFont("loFontDims", "Arial")
+                    fontName: readFont("loFontDims", "Garamond")
                 },
                 ceiling: {
                     layerName: "Ceiling Height",
                     sizePt: readSize("loSizeCeiling", 6),
-                    fontName: readFont("loFontCeiling", "Arial")
+                    fontName: readFont("loFontCeiling", "Garamond")
                 },
                 small: {
                     layerName: "Small",
                     sizePt: readSize("loSizeSmall", 5),
-                    fontName: readFont("loFontSmall", "Arial")
+                    fontName: readFont("loFontSmall", "Garamond")
                 }
             }
         };
