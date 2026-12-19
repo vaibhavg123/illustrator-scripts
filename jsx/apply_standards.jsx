@@ -1,5 +1,5 @@
 #target illustrator
-
+    
 (function () {
     if (app.documents.length === 0) {
         var noDocMsg = "Open a document first.";
