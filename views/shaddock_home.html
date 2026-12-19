@@ -89,6 +89,37 @@
                 <p class="lo-status" style="display:none; margin:0; font-size:11px; color:#9fb0c3;"></p>
                 <pre class="lo-log" style="display:none; width:100%; box-sizing:border-box; max-height:140px; overflow:auto; margin:0; padding:6px 8px; font-size:10px; line-height:1.35; background:rgba(0,0,0,0.28); border:1px solid rgba(255,255,255,0.1); border-radius:4px; color:#cbd5e1; white-space:pre-wrap;"></pre>
             </div>
+
+            <!-- Vertical Align Selection -->
+            <div style="margin-top:8px; padding-top:10px; border-top:1px solid rgba(255,255,255,0.12);">
+                <h4 style="margin:0;">Vertical Align Selection</h4>
+
+                <div style="display:flex; align-items:center; gap:8px; margin-top:8px;">
+                    <label for="loAlignSpacing" style="flex:1; font-size:11px; color:#cbd5e1;">Vertical Spacing (pt)</label>
+                    <input
+                        id="loAlignSpacing"
+                        type="text"
+                        inputmode="decimal"
+                        value="0"
+                        placeholder="e.g. 0 or -1"
+                        autocomplete="off"
+                        style="width:84px; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;"
+                    />
+                </div>
+
+                <div class="action-btn-row" style="display:flex; flex-direction:column; align-items:flex-start; gap:8px; margin-top:8px;">
+                    <button type="button" class="tool-btn secondary" data-jsx="jsx/align_vertical.jsx">Align Vertical</button>
+
+                    <div class="lo-loading-below" style="display:none; width:100%;">
+                        <div class="lo-progress-wrap" style="height:4px; width:100%; background:rgba(255,255,255,0.1); border-radius:999px; overflow:hidden;">
+                            <div class="lo-progress-bar" style="height:100%; width:20%; background:#7cc4fa; border-radius:999px; transition:width 0.25s ease;"></div>
+                        </div>
+                    </div>
+
+                    <p class="lo-status" style="display:none; margin:0; font-size:11px; color:#9fb0c3;"></p>
+                    <pre class="lo-log" style="display:none; width:100%; box-sizing:border-box; max-height:140px; overflow:auto; margin:0; padding:6px 8px; font-size:10px; line-height:1.35; background:rgba(0,0,0,0.28); border:1px solid rgba(255,255,255,0.1); border-radius:4px; color:#cbd5e1; white-space:pre-wrap;"></pre>
+                </div>
+            </div>
         </div>
     </div>
 
@@ -182,6 +213,19 @@
         return cleaned;
     }
 
+    function sanitizeSignedNumberInput(val) {
+        var cleaned = String(val || "").replace(/[^0-9.-]/g, "");
+        var hasLeadingMinus = cleaned.charAt(0) === "-";
+        cleaned = cleaned.replace(/-/g, "");
+        if (hasLeadingMinus) cleaned = "-" + cleaned;
+
+        var firstDot = cleaned.indexOf(".");
+        if (firstDot !== -1) {
+            cleaned = cleaned.slice(0, firstDot + 1) + cleaned.slice(firstDot + 1).replace(/\./g, "");
+        }
+        return cleaned;
+    }
+
     function bindStandardsInputs(container) {
         var root = container || document;
         var sizeIds = ["loSizeRooms", "loSizeDims", "loSizeCeiling", "loSizeSmall"];
@@ -191,6 +235,15 @@
             inp.dataset.numBound = "true";
             inp.addEventListener("input", function () {
                 var cleaned = sanitizeNumberInput(this.value);
+                if (this.value !== cleaned) this.value = cleaned;
+            });
+        }
+
+        var spacingInp = root.querySelector("#loAlignSpacing");
+        if (spacingInp && spacingInp.dataset.numBound !== "true") {
+            spacingInp.dataset.numBound = "true";
+            spacingInp.addEventListener("input", function () {
+                var cleaned = sanitizeSignedNumberInput(this.value);
                 if (this.value !== cleaned) this.value = cleaned;
             });
         }
@@ -207,8 +260,29 @@
             var v = el ? String(el.value || "").trim() : "";
             return v || fallback;
         }
+        function readSpacing(id, fallback) {
+            var el = root.querySelector("#" + id);
+            if (!el) return { value: fallback, source: "Default (" + fallback + "pt)" };
+            var raw = String(el.value || "").replace(/\s+/g, "");
+            if (!raw || raw === "-" || raw === ".") {
+                return { value: fallback, source: "Default (" + fallback + "pt)" };
+            }
+            var n = parseFloat(sanitizeSignedNumberInput(raw));
+            if (!isFinite(n)) {
+                return { value: fallback, source: "Default (" + fallback + "pt)" };
+            }
+            return { value: n, source: "Panel Input (" + n + "pt)" };
+        }
+
+        var sp = readSpacing("loAlignSpacing", 0);
 
         return {
+            spacingPt: sp.value,
+            spacingSource: sp.source,
+            align: {
+                spacingPt: sp.value,
+                spacingSource: sp.source
+            },
             standards: {
                 rooms: {
                     layerName: "Room Names",
