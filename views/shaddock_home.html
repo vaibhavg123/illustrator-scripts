@@ -1,0 +1,161 @@
+<!-- views/layer_organizer.html -->
+<div id="loPanelRoot" class="custom-card">
+    <div id="loTabBar" style="display:flex; gap:4px; margin-bottom:10px; border-bottom:1px solid rgba(255,255,255,0.12); padding-bottom:6px;">
+        <button type="button" id="loTabClean" class="tool-btn" data-tab="clean" style="flex:1; padding:6px 6px; font-size:11px;">
+            Auto Clean PDF
+        </button>
+        <button type="button" id="loTabDim" class="tool-btn secondary" data-tab="dim" style="flex:1; padding:6px 6px; font-size:11px;">
+            Dimensions & Text
+        </button>
+        <button type="button" id="loTabScale" class="tool-btn secondary" data-tab="scale" style="flex:1; padding:6px 6px; font-size:11px;">
+            Scale %
+        </button>
+    </div>
+
+    <!-- TAB 1: AUTO CLEAN PDF FILE -->
+    <div id="loPanelClean" data-tab-panel="clean">
+        <h4>Auto Clean PDF File</h4>
+
+        <div class="action-btn-row" style="margin-top:10px;">
+            <button type="button" class="tool-btn secondary" data-jsx="jsx/sh_clean.jsx">Start Cleaning</button>
+            <p class="status-msg" style="margin-top:6px; font-size:11px;"></p>
+        </div>
+    </div>
+
+    <!-- TAB 2: DIMENSIONS & TEXT -->
+    <div id="loPanelDim" data-tab-panel="dim" style="display:none;">
+        <h4>Dimensions & Text Tools</h4>
+    </div>
+
+    <!-- TAB 3: SCALE PERCENTAGE CALCULATOR -->
+    <div id="loPanelScale" data-tab-panel="scale" style="display:none;">
+        <h4>Scale percentage calculator</h4>
+    </div>
+</div>
+
+<script>
+(function () {
+    function logMsg(msg, level) {
+        if (window.VGTools && typeof window.VGTools.log === "function") {
+            window.VGTools.log(msg, level || "info");
+        }
+    }
+
+    function getStatusEl(btn) {
+        var wrapper = btn.parentElement;
+        return wrapper ? wrapper.querySelector("p") : null;
+    }
+
+    function setStatus(statusEl, text, color) {
+        if (!statusEl) return;
+        statusEl.textContent = text;
+        statusEl.style.color = color || "#9fb0c3";
+    }
+
+    function setButtonsBusy(container, busy, activeBtn, labelText) {
+        var btns = container.querySelectorAll("button[data-jsx]");
+        for (var i = 0; i < btns.length; i++) {
+            var b = btns[i];
+            if (!b.dataset.origLabel) b.dataset.origLabel = b.innerText.trim();
+            b.disabled = !!busy;
+            b.innerText = (busy && b === activeBtn && labelText) ? labelText : b.dataset.origLabel;
+        }
+    }
+
+    function parseResult(raw) {
+        if (!raw) return null;
+        if (typeof raw === "object") return raw;
+        if (typeof raw === "string") {
+            var s = raw.trim();
+            if (!s || s === "undefined" || s === "null") return null;
+            try { return JSON.parse(s); } catch (e) {}
+            var m = s.match(/\{[\s\S]*\}/);
+            if (m) {
+                try { return JSON.parse(m[0]); } catch (e2) {}
+            }
+            return { ok: true, message: s };
+        }
+        return null;
+    }
+
+    function bindJsxButtons(container, getPayload) {
+        var root = container || document;
+        if (root.dataset.jsxBound === "true") return;
+        root.dataset.jsxBound = "true";
+
+        root.addEventListener("click", function (e) {
+            var btn = e.target.closest("button[data-jsx]");
+            if (!btn) return;
+
+            var jsxPath = (btn.getAttribute("data-jsx") || "").trim();
+            if (!jsxPath) return;
+
+            var label = btn.dataset.origLabel || btn.innerText.trim() || jsxPath;
+            var statusEl = getStatusEl(btn);
+
+            if (!window.VGTools || typeof window.VGTools.runScript !== "function") {
+                setStatus(statusEl, "VGTools.runScript is not available.", "#fbbf24");
+                logMsg("[" + label + "] VGTools.runScript not available.", "warn");
+                return;
+            }
+
+            var done = false;
+            var startTime = Date.now();
+            setButtonsBusy(root, true, btn, "Running " + label + "...");
+            setStatus(statusEl, "Loading " + jsxPath + "...", "#7cc4fa");
+            logMsg("[" + label + "] Loading " + jsxPath + "...", "info");
+
+            var timer = setInterval(function () {
+                if (done) return;
+                var sec = ((Date.now() - startTime) / 1000).toFixed(1);
+                setStatus(statusEl, "Running " + jsxPath + " (" + sec + "s)...", "#7cc4fa");
+            }, 250);
+
+            function finish(rawRes) {
+                if (done) return;
+                done = true;
+                clearInterval(timer);
+                setButtonsBusy(root, false);
+
+                var parsed = parseResult(rawRes);
+                if (parsed && parsed.ok === false) {
+                    var errText = parsed.error || parsed.message || (label + " failed.");
+                    setStatus(statusEl, "Warning: " + errText, "#fbbf24");
+                    logMsg("[" + label + "] WARN -> " + errText, "warn");
+                    return;
+                }
+
+                var okText =
+                    (parsed && (parsed.message || parsed.summary)) ||
+                    (label + " completed successfully.");
+                setStatus(statusEl, "Success: " + okText, "#6ee7b7");
+                logMsg("[" + label + "] SUCCESS -> " + okText, "info");
+            }
+
+            var extra = (typeof getPayload === "function") ? (getPayload(btn, jsxPath) || {}) : {};
+            var payload = Object.assign({ _fromHtmlUi: true }, extra);
+
+            setTimeout(function () {
+                try {
+                    var ret = window.VGTools.runScript(
+                        jsxPath,
+                        payload,
+                        function (res) { finish(res); },
+                        label
+                    );
+                    if (ret && typeof ret.then === "function") {
+                        ret.then(function (r) { finish(r); }, function () { finish(null); });
+                    }
+                } catch (err) {
+                    var errMsg = (err && err.message) ? err.message : String(err);
+                    setStatus(statusEl, "Error: " + errMsg, "#f87171");
+                    logMsg("[" + label + "] ERROR -> " + errMsg, "warn");
+                    finish(null);
+                }
+            }, 0);
+        });
+    }
+
+    bindJsxButtons(document.getElementById("loPanelRoot") || document);
+})();
+</script>
