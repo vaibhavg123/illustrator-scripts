@@ -37,7 +37,49 @@
 
     <!-- TAB 3: SCALE PERCENTAGE CALCULATOR -->
     <div id="loPanelScale" data-tab-panel="scale" style="display:none;">
-        <h4>Scale percentage calculator</h4>
+        <h4>Scale percentage calculator (in)</h4>
+
+        <div style="display:flex; flex-direction:column; gap:8px; margin-top:10px;">
+            <div style="display:flex; align-items:center; gap:6px;">
+                <label for="loScaleIn1" style="flex:1; font-size:11px; color:#cbd5e1;">Input 1 (Target)</label>
+                <input
+                    id="loScaleIn1"
+                    type="text"
+                    inputmode="decimal"
+                    placeholder="0.5998"
+                    autocomplete="off"
+                    style="width:92px; padding:5px 7px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;"
+                />
+                <span style="font-size:11px; color:#9fb0c3; width:14px;">in</span>
+            </div>
+
+            <div style="display:flex; align-items:center; gap:6px;">
+                <label for="loScaleIn2" style="flex:1; font-size:11px; color:#cbd5e1;">Input 2 (Base)</label>
+                <input
+                    id="loScaleIn2"
+                    type="text"
+                    inputmode="decimal"
+                    placeholder="0.4604"
+                    autocomplete="off"
+                    style="width:92px; padding:5px 7px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;"
+                />
+                <span style="font-size:11px; color:#9fb0c3; width:14px;">in</span>
+            </div>
+
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:4px; padding:8px; background:rgba(0,0,0,0.25); border:1px solid rgba(255,255,255,0.12); border-radius:4px;">
+                <div>
+                    <div style="font-size:10px; color:#9fb0c3;">Scale Value</div>
+                    <div id="loScaleResult" style="font-size:14px; font-weight:600; color:#6ee7b7;">—</div>
+                </div>
+                <button type="button" id="loScaleCopyBtn" class="tool-btn secondary" style="padding:5px 10px; font-size:11px;">
+                    Copy
+                </button>
+            </div>
+
+            <p id="loScaleMsg" style="margin:0; font-size:10px; color:#9fb0c3; min-height:14px;">
+                Enter two positive inch values (e.g., 0.5998 and 0.4604 -> 130.278).
+            </p>
+        </div>
     </div>
 </div>
 
@@ -72,6 +114,122 @@
         });
 
         activateTab("clean");
+    }
+
+    function sanitizeNumberInput(val) {
+        var cleaned = String(val || "").replace(/[^0-9.]/g, "");
+        var firstDot = cleaned.indexOf(".");
+        if (firstDot !== -1) {
+            cleaned = cleaned.slice(0, firstDot + 1) + cleaned.slice(firstDot + 1).replace(/\./g, "");
+        }
+        return cleaned;
+    }
+
+    function formatScaleValue(num) {
+        var fixed = num.toFixed(3);
+        return fixed.replace(/(\.\d*?[1-9])0+$/, "$1").replace(/\.0+$/, "");
+    }
+
+    function copyTextToClipboard(text, onDone) {
+        if (!text) return;
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+            navigator.clipboard.writeText(text).then(function () {
+                onDone(true);
+            }, function () {
+                fallbackCopy(text, onDone);
+            });
+        } else {
+            fallbackCopy(text, onDone);
+        }
+    }
+
+    function fallbackCopy(text, onDone) {
+        try {
+            var ta = document.createElement("textarea");
+            ta.value = text;
+            ta.style.position = "fixed";
+            ta.style.opacity = "0";
+            document.body.appendChild(ta);
+            ta.focus();
+            ta.select();
+            var ok = document.execCommand("copy");
+            document.body.removeChild(ta);
+            onDone(!!ok);
+        } catch (e) {
+            onDone(false);
+        }
+    }
+
+    function bindScaleCalculator(container) {
+        var root = container || document;
+        var panel = root.querySelector("#loPanelScale");
+        if (!panel || panel.dataset.scaleBound === "true") return;
+        panel.dataset.scaleBound = "true";
+
+        var in1 = panel.querySelector("#loScaleIn1");
+        var in2 = panel.querySelector("#loScaleIn2");
+        var resultEl = panel.querySelector("#loScaleResult");
+        var copyBtn = panel.querySelector("#loScaleCopyBtn");
+        var msgEl = panel.querySelector("#loScaleMsg");
+        var currentValue = "";
+
+        function updateCalculation() {
+            if (!in1 || !in2 || !resultEl || !msgEl) return;
+
+            var s1 = sanitizeNumberInput(in1.value);
+            if (in1.value !== s1) in1.value = s1;
+
+            var s2 = sanitizeNumberInput(in2.value);
+            if (in2.value !== s2) in2.value = s2;
+
+            if (!s1 || !s2) {
+                currentValue = "";
+                resultEl.textContent = "—";
+                msgEl.style.color = "#9fb0c3";
+                msgEl.textContent = "Enter two positive inch values (e.g., 0.5998 and 0.4604 -> 130.278).";
+                return;
+            }
+
+            var n1 = parseFloat(s1);
+            var n2 = parseFloat(s2);
+
+            if (!isFinite(n1) || !isFinite(n2) || n2 <= 0) {
+                currentValue = "";
+                resultEl.textContent = "—";
+                msgEl.style.color = "#fbbf24";
+                msgEl.textContent = "Input 2 must be greater than 0 in.";
+                return;
+            }
+
+            var pct = (n1 / n2) * 100;
+            currentValue = formatScaleValue(pct);
+            resultEl.textContent = currentValue;
+            msgEl.style.color = "#9fb0c3";
+            msgEl.textContent = s1 + " in ÷ " + s2 + " in × 100 = " + currentValue;
+        }
+
+        if (in1) in1.addEventListener("input", updateCalculation);
+        if (in2) in2.addEventListener("input", updateCalculation);
+
+        if (copyBtn) {
+            copyBtn.addEventListener("click", function () {
+                if (!currentValue || !msgEl) return;
+                copyTextToClipboard(currentValue, function (ok) {
+                    if (ok) {
+                        var orig = copyBtn.textContent;
+                        copyBtn.textContent = "Copied";
+                        msgEl.style.color = "#6ee7b7";
+                        msgEl.textContent = "Copied scale value: " + currentValue;
+                        setTimeout(function () {
+                            copyBtn.textContent = orig;
+                        }, 1200);
+                    } else {
+                        msgEl.style.color = "#fbbf24";
+                        msgEl.textContent = "Could not copy automatically. Value: " + currentValue;
+                    }
+                });
+            });
+        }
     }
 
     function logMsg(msg, level) {
@@ -262,6 +420,7 @@
 
     var panelRoot = document.getElementById("loPanelRoot") || document;
     bindTabs(panelRoot);
+    bindScaleCalculator(panelRoot);
     bindJsxButtons(panelRoot);
 })();
 </script>
