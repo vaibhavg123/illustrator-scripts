@@ -226,6 +226,24 @@
         return cleaned;
     }
 
+    function getVerticalSpacingValue(root, fallback) {
+        var def = (typeof fallback === "number" && isFinite(fallback)) ? fallback : 0;
+        var scope = root || document;
+        var el = scope.querySelector("#loAlignSpacing");
+        if (!el) {
+            return { value: def, source: "Default (" + def + "pt)" };
+        }
+        var raw = String(el.value || "").replace(/\s+/g, "");
+        if (!raw || raw === "-" || raw === ".") {
+            return { value: def, source: "Default (" + def + "pt)" };
+        }
+        var n = parseFloat(sanitizeSignedNumberInput(raw));
+        if (!isFinite(n)) {
+            return { value: def, source: "Default (" + def + "pt)" };
+        }
+        return { value: n, source: "Panel Input (" + n + "pt)" };
+    }
+
     function bindStandardsInputs(container) {
         var root = container || document;
         var sizeIds = ["loSizeRooms", "loSizeDims", "loSizeCeiling", "loSizeSmall"];
@@ -260,27 +278,16 @@
             var v = el ? String(el.value || "").trim() : "";
             return v || fallback;
         }
-        function readSpacing(id, fallback) {
-            var el = root.querySelector("#" + id);
-            if (!el) return { value: fallback, source: "Default (" + fallback + "pt)" };
-            var raw = String(el.value || "").replace(/\s+/g, "");
-            if (!raw || raw === "-" || raw === ".") {
-                return { value: fallback, source: "Default (" + fallback + "pt)" };
-            }
-            var n = parseFloat(sanitizeSignedNumberInput(raw));
-            if (!isFinite(n)) {
-                return { value: fallback, source: "Default (" + fallback + "pt)" };
-            }
-            return { value: n, source: "Panel Input (" + n + "pt)" };
-        }
 
-        var sp = readSpacing("loAlignSpacing", 0);
+        var sp = getVerticalSpacingValue(root, 0);
 
         return {
+            verticalSpacingPt: sp.value,
             spacingPt: sp.value,
             spacingSource: sp.source,
             align: {
                 spacingPt: sp.value,
+                verticalSpacingPt: sp.value,
                 spacingSource: sp.source
             },
             standards: {
@@ -605,8 +612,8 @@
     bindTabs(panelRoot);
     bindStandardsInputs(panelRoot);
     bindScaleCalculator(panelRoot);
-    bindJsxButtons(panelRoot, function () {
-        return getStandardsPayload(panelRoot);
+    bindJsxButtons(panelRoot, function (btn, jsxPath) {
+        return getStandardsPayload(panelRoot, btn, jsxPath);
     });
 })();
 </script>
