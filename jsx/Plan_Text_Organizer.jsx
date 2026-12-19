@@ -1,84 +1,88 @@
 #target illustrator
 /*
-  Plan_Text_Organizer.jsx   -   universal, rule-driven text sorter
-  ------------------------------------------------------------------
-  1. REPLACES words / phrases   (table REPLACEMENTS below)
-        PRIMARY SUITE -> PRIMARY BEDROOM,   PWDR -> POWDER
-     Case is kept (upper stays upper, Title stays Title), line breaks inside
-     a phrase are kept, and character formatting is kept (only the changed
-     letters are replaced).
-
-  2. MOVES every text to a layer chosen by a rule   (table RULES below)
-     - first matching rule wins (top to bottom)
-     - every rule has its own layer, so each kind of text can be switched
-       on / off separately
-     - "not needed" texts (wall types, header heights, opening tags...) go to
-       their own layers that are switched OFF  (visible:false)
-
-  3. MIXED FRAMES: if one text frame contains lines that belong to different
-     rules (e.g. a room name + its ceiling height) each line is matched
-     separately.  With SPLIT_MIXED_FRAMES the frame is duplicated once per
-     layer and the other lines are blanked in each copy, so every line stays
-     exactly where it was.  The original frame is kept on a hidden layer.
-
-  NOTHING IS DELETED.  Colour, font, size and position are not changed.
-
-  ----------------------------------------------------------------
-  HOW TO EXTEND  (edit only the two tables below)
-  ----------------------------------------------------------------
-  New replacement :  add   { find: "OLD WORDS", to: "NEW WORDS" }  to REPLACEMENTS
-  New text layer  :  add a rule to RULES, e.g.
-        { layer: "TEXT - Fridge", any: [ /\bREFRIG(ERATOR)?\b/i, "FRIDGE" ] }
-     rule fields (all optional except layer):
-        layer    name of the layer (created if missing, reused if it exists)
-        any      list of tests - text matches if ANY test matches
-                 (RegExp = pattern;  "string" = case-insensitive "contains")
-        all      list of tests - text must match ALL of them
-        exact    list of strings - the whole text must equal one of them
-        sizeMin / sizeMax   font size range in pt (sizeMax is exclusive)
-        color    "black" | "colored" | "any"
-        visible  false = the layer is switched off after the run
-     Rules are tested top to bottom: put specific rules ABOVE general ones.
-     Do not use the /g flag in regular expressions.
-
-  Run with DRY_RUN = true first to read the report.  Hold SHIFT to cancel.
+  text_organizer.jsx (Panel-compatible)
+  Universal, rule-driven text sorter and word replacer.
+  Returns JSON summary via __VG_RESULT__ instead of blocking alert() popups.
 */
-(function () {
-    if (app.documents.length === 0) { alert("Open the file first."); return; }
+var __VG_RESULT__ = (function () {
+    function toJson(obj) {
+        if (typeof JSON !== "undefined" && JSON && typeof JSON.stringify === "function") {
+            return JSON.stringify(obj);
+        }
+        function esc(s) {
+            return String(s)
+                .replace(/\\/g, "\\\\")
+                .replace(/"/g, '\\"')
+                .replace(/\r/g, "\\r")
+                .replace(/\n/g, "\\n");
+        }
+        if (obj === null || obj === undefined) return "null";
+        if (typeof obj === "boolean" || typeof obj === "number") return String(obj);
+        if (typeof obj === "string") return '"' + esc(obj) + '"';
+        if (obj instanceof Array) {
+            var arr = [];
+            for (var i = 0; i < obj.length; i++) arr.push(toJson(obj[i]));
+            return "[" + arr.join(",") + "]";
+        }
+        if (typeof obj === "object") {
+            var pairs = [];
+            for (var k in obj) {
+                if (obj.hasOwnProperty(k) && typeof obj[k] !== "function") {
+                    pairs.push('"' + esc(k) + '":' + toJson(obj[k]));
+                }
+            }
+            return "{" + pairs.join(",") + "}";
+        }
+        return "null";
+    }
+
+    function readPayload() {
+        try {
+            if (typeof __VG_PAYLOAD__ !== "undefined" && __VG_PAYLOAD__) {
+                return (typeof __VG_PAYLOAD__ === "string") ? eval("(" + __VG_PAYLOAD__ + ")") : __VG_PAYLOAD__;
+            }
+            if (typeof arguments !== "undefined" && arguments.length > 0 && arguments[0]) {
+                return (typeof arguments[0] === "string") ? eval("(" + arguments[0] + ")") : arguments[0];
+            }
+        } catch (e) {}
+        return {};
+    }
+
+    var payload = readPayload();
+    if (app.documents.length === 0) {
+        return toJson({ ok: false, error: "Open the file first." });
+    }
     var doc = app.activeDocument;
 
     // =====================================================================
     //  SETTINGS
     // =====================================================================
     var SETTINGS = {
-        DRY_RUN: false,
+        DRY_RUN: (typeof payload.dryRun === "boolean") ? payload.dryRun : false,
         SPLIT_MIXED_FRAMES: true,
-        UNMATCHED_LAYER: "TEXT - Other (unsorted)",   // null = leave unmatched text where it is
+        UNMATCHED_LAYER: "TEXT - Other (unsorted)",
         ORIGINALS_LAYER: "TEXT - Original frames (split, hidden)",
-        INCLUDE_HIDDEN_LAYERS: false,   // false = text on hidden layers is not touched
-        REPLACE_FALLBACK_WHOLE: true,   // if a partial replace fails, set the whole text (may flatten mixed formatting)
+        INCLUDE_HIDDEN_LAYERS: false,
+        REPLACE_FALLBACK_WHOLE: true,
         GRAY_100_IS_BLACK: true,
         PROGRESS: true,
         WRITE_REPORT: true
     };
 
     // =====================================================================
-    //  1. REPLACEMENTS   (whole words, case-insensitive, case of the original is kept)
+    //  1. REPLACEMENTS   (whole words, case-insensitive, case of original kept)
     // =====================================================================
     var REPLACEMENTS = [
         { find: "PRIMARY SUITE", to: "PRIMARY BEDROOM" },
         { find: "PWDR",          to: "POWDER" }
-        // { find: "W.I.C", to: "WALK-IN CLOSET" },
     ];
 
     // =====================================================================
     //  2. RULES   (first match wins)
     // =====================================================================
     var RULES = [
-        // ---- required: main texts --------------------------------------
         { layer: "ANNOT - Ceiling Heights", any: [/\bCLG\b/i] },
 
-        // ---- required: individual items, one layer each -----------------
         { layer: "TEXT - Coats",   any: [/\bCOATS?\b/i] },
         { layer: "TEXT - Closet",  any: [/\bCLOSET\b/i, /\bCLS\b/i] },
         { layer: "TEXT - REF",     any: [/\bREF\b/i] },
@@ -86,27 +90,19 @@
         { layer: "TEXT - WH",      any: [/\bWH\b/i, /\bW\.H\b/i] },
         { layer: "TEXT - Shelves", any: [/\bSHELV(ES|ING)\b/i, /\bSHELF\b/i] },
 
-        // ---- NOT needed (own layers, switched off) -----------------------
-        { layer: "TEXT (not needed) - Wall Types",      visible: false, any: [/^\s*\d+\s*X\s*\d+\s+(WET\s+)?WALL/i] },                 // 2X6 WALL, 2X4 WALL
-        { layer: "TEXT (not needed) - Header Heights",  visible: false, any: [/H\.\s*H\./i] },                                          // 8'-0" H.H.
-        { layer: "TEXT (not needed) - Opening Tags",    visible: false, any: [/\b\d{4,5}\s*(FX|SH|CSMT|DWO|SLGD|SGD|TUB|GARAGE DOOR)\b/i, /\b\d{4}TUB\b/i, /\(TEMP\.?\)/i, /^\s*\d-\d{4}/] },   // 4060 FX
-        { layer: "TEXT (not needed) - Opening Sizes",   visible: false, any: [/^\s*\d{4,5}\s*$/] },                                    // 2680, 2880
-        { layer: "TEXT (not needed) - Shelf & Rod Specs", visible: false, any: [/\b\d+\s*["\u201D\u2033]\s*\d+S\s*(&\s*\d+R)?/i, /\b\d+S\s*&\s*\d+R\b/i] },   // 12" 2S&2R
+        { layer: "TEXT (not needed) - Wall Types",      visible: false, any: [/^\s*\d+\s*X\s*\d+\s+(WET\s+)?WALL/i] },
+        { layer: "TEXT (not needed) - Header Heights",  visible: false, any: [/H\.\s*H\./i] },
+        { layer: "TEXT (not needed) - Opening Tags",    visible: false, any: [/\b\d{4,5}\s*(FX|SH|CSMT|DWO|SLGD|SGD|TUB|GARAGE DOOR)\b/i, /\b\d{4}TUB\b/i, /\(TEMP\.?\)/i, /^\s*\d-\d{4}/] },
+        { layer: "TEXT (not needed) - Opening Sizes",   visible: false, any: [/^\s*\d{4,5}\s*$/] },
+        { layer: "TEXT (not needed) - Shelf & Rod Specs", visible: false, any: [/\b\d+\s*["\u201D\u2033]\s*\d+S\s*(&\s*\d+R)?/i, /\b\d+S\s*&\s*\d+R\b/i] },
 
-        // ---- required: dimensions, titles, room names -------------------
         { layer: "ANNOT - Titles & Scale", sizeMin: 40 },
         { layer: "ANNOT - Titles & Scale", any: [/SCALE\s*:/i, /^\s*\d+\/\d+\s*["\u201D\u2033]\s*=/, /FLOOR PLAN/i, /\bOPTION\b/i, /PAGE\s*\d/i, /ELEVATION/i, /^\s*\d\s*$/] },
         { layer: "DIMENSIONS - Text", all: [/^[0-9\s'"\u2019\u201D\u2032\u2033\/\.\-]+$/, /['"\u2019\u201D\u2032\u2033]/] },
         { layer: "TEXT - Room Names", sizeMin: 15, sizeMax: 40 },
 
-        // ---- coloured option notes (green / yellow ...) ----------------
         { layer: "MARKUP - Option Text (colored)", color: "colored" }
     ];
-
-    // =====================================================================
-    //  engine - normally no need to edit below
-    // =====================================================================
-    var HID_SUFFIX = " (from hidden layer)";
 
     // ---------- progress ----------
     var win = null, lbl = null, bar = null;
@@ -151,12 +147,12 @@
         if (!rgb) return "black";
         var mx = Math.max(rgb[0], rgb[1], rgb[2]), mn = Math.min(rgb[0], rgb[1], rgb[2]);
         if (mx <= 75) return "black";
-        if ((mx - mn) <= 14) return "black";          // grey / white text counts as plain text
+        if ((mx - mn) <= 14) return "black";
         return "colored";
     }
 
     // ---------- text helpers ----------
-    function splitUnits(s) {                          // lines of a frame (separated by \r \n or soft break)
+    function splitUnits(s) {
         var out = [], re = /[^\r\n\u0003\u2028\u2029]+/g, m;
         while ((m = re.exec(s)) !== null) {
             if (/\S/.test(m[0])) out.push({ s: m.index, e: m.index + m[0].length, text: m[0] });
@@ -176,7 +172,6 @@
     }
     function esc(w) { return w.replace(/[.*+?^${}()|[\]\\\/]/g, "\\$&"); }
 
-    // edits for ONE replacement rule on string s: [{s,e,repl}] (positions in s)
     function replaceEdits(s, R) {
         var fw = R.find.split(/\s+/), tw = R.to.split(/\s+/), edits = [], k;
         var words = []; for (k = 0; k < fw.length; k++) words.push(esc(fw[k]));
@@ -185,7 +180,7 @@
             if (m[0].length === 0) { re.lastIndex++; continue; }
             var before = m.index > 0 ? s.charAt(m.index - 1) : "", after = s.charAt(m.index + m[0].length);
             if ((before && isAlnum(before) && isAlnum(m[0].charAt(0))) || (after && isAlnum(after) && isAlnum(m[0].charAt(m[0].length - 1)))) continue;
-            if (fw.length === tw.length) {              // word by word: line breaks / spacing stay
+            if (fw.length === tw.length) {
                 var wre = /\S+/g, wm, wi = 0;
                 while ((wm = wre.exec(m[0])) !== null) {
                     if (wm[0].toUpperCase() !== tw[wi].toUpperCase()) edits.push({ s: m.index + wm.index, e: m.index + wm.index + wm[0].length, repl: adaptCase(wm[0], tw[wi]) });
@@ -197,7 +192,6 @@
         }
         return edits;
     }
-    // all replacement rules in order -> { final, steps:[ [edits] ... ] }
     function computeReplacements(raw) {
         var cur = raw, steps = [], r, e, edits, i;
         for (r = 0; r < REPLACEMENTS.length; r++) {
@@ -268,14 +262,14 @@
     }
 
     // =====================================================================
-    //  PLAN  (analysis, nothing is changed here)
+    //  PLAN
     // =====================================================================
     var oldUI = app.userInteractionLevel;
     app.userInteractionLevel = UserInteractionLevel.DONTDISPLAYALERTS;
     pInit();
 
     var srcLayers = [], srcState = [], li, total = 0;
-    var layerVisible = {};                 // layer name -> desired visibility
+    var layerVisible = {};
     for (var r0 = 0; r0 < RULES.length; r0++) { if (RULES[r0].visible === false) layerVisible[RULES[r0].layer] = false; }
     for (li = 0; li < doc.layers.length; li++) {
         var L0 = doc.layers[li], vis = true;
@@ -287,7 +281,9 @@
         total += L0.textFrames.length;
     }
     function restoreSource() {
-        for (var a = 0; a < srcLayers.length; a++) { try { srcLayers[a].locked = srcState[a].locked; srcLayers[a].visible = srcState[a].visible; } catch (e) {} }
+        for (var a = 0; a < srcLayers.length; a++) {
+            try { srcLayers[a].locked = srcState[a].locked; srcLayers[a].visible = srcState[a].visible; } catch (e) {}
+        }
     }
 
     var plan = [], done = 0, cancelled = false, skippedClip = 0, emptyFrames = 0, t0 = new Date().getTime();
@@ -310,25 +306,36 @@
                     if (!groups[lay]) { groups[lay] = { layer: lay, units: [], texts: [] }; order.push(lay); }
                     groups[lay].units.push(k); groups[lay].texts.push(txt);
                 }
-                plan.push({ tf: tf, srcName: SL.name, steps: rep.steps, finalText: rep.final, nUnits: rawUnits.length,
-                            groups: groups, order: order, hidden: false });
+                plan.push({
+                    tf: tf, srcName: SL.name, steps: rep.steps, finalText: rep.final, nUnits: rawUnits.length,
+                    groups: groups, order: order
+                });
             } catch (e) {}
         }
     }
-    if (cancelled) { pClose(); restoreSource(); app.userInteractionLevel = oldUI; alert("Cancelled. Nothing was changed."); return; }
+    if (cancelled) {
+        pClose(); restoreSource(); app.userInteractionLevel = oldUI;
+        return toJson({ ok: false, cancelled: true, error: "Cancelled. Nothing was changed." });
+    }
 
-    // ---------- report numbers ----------
     var perLayer = {}, sample = {}, nReplaced = 0, replSamples = [], mixed = [], z, g;
     for (z = 0; z < plan.length; z++) {
         var P = plan[z];
-        if (P.steps.length) { nReplaced++; if (replSamples.length < 30) replSamples.push(String(P.tf.contents).replace(/[\r\n\u0003]+/g, " / ") + "  ->  " + P.finalText.replace(/[\r\n\u0003]+/g, " / ")); }
+        if (P.steps.length) {
+            nReplaced++;
+            if (replSamples.length < 30) replSamples.push(String(P.tf.contents).replace(/[\r\n\u0003]+/g, " / ") + "  ->  " + P.finalText.replace(/[\r\n\u0003]+/g, " / "));
+        }
         if (P.order.length > 1 && mixed.length < 30) mixed.push(P.finalText.replace(/[\r\n\u0003]+/g, " / ") + "  =>  " + P.order.join(" + "));
         for (g = 0; g < P.order.length; g++) {
             var gname = P.order[g];
             perLayer[gname] = (perLayer[gname] || 0) + 1;
             if (!sample[gname]) sample[gname] = [];
             var tx = P.groups[gname].texts.join(" / ");
-            if (sample[gname].length < 25) { var dup = false, q; for (q = 0; q < sample[gname].length; q++) if (sample[gname][q] === tx) dup = true; if (!dup) sample[gname].push(tx); }
+            if (sample[gname].length < 25) {
+                var dup = false, q;
+                for (q = 0; q < sample[gname].length; q++) if (sample[gname][q] === tx) dup = true;
+                if (!dup) sample[gname].push(tx);
+            }
         }
     }
     var nMixed = 0; for (z = 0; z < plan.length; z++) { if (plan[z].order.length > 1) nMixed++; }
@@ -340,15 +347,23 @@
     for (z = 0; z < names.length; z++) rep += "  " + names[z] + ": " + perLayer[names[z]] + (layerVisible[names[z]] === false ? "   [switched off]" : "") + "\n    " + sample[names[z]].join(" | ") + "\n";
     if (replSamples.length) rep += "\nReplacements:\n  " + replSamples.join("\n  ") + "\n";
     if (mixed.length) rep += "\nMixed frames:\n  " + mixed.join("\n  ") + "\n";
+
     function writeReport(extra) {
         if (!SETTINGS.WRITE_REPORT) return;
-        try { var f = new File(Folder.desktop + "/Plan_text_report.txt"); f.encoding = "UTF-8"; f.open("w"); f.write(rep + (extra || "")); f.close(); } catch (e) {}
+        try {
+            var f = new File(Folder.desktop + "/Plan_text_report.txt");
+            f.encoding = "UTF-8"; f.open("w"); f.write(rep + (extra || "")); f.close();
+        } catch (e) {}
     }
+
     if (SETTINGS.DRY_RUN) {
         writeReport(""); pClose(); restoreSource(); app.userInteractionLevel = oldUI;
-        alert("DRY RUN - nothing changed.\n\nText frames: " + plan.length + "\nWith replaced words: " + nReplaced + "\nMixed frames: " + nMixed +
-              "\nTarget layers: " + names.length + "\n\nFull report: Desktop/Plan_text_report.txt");
-        return;
+        return toJson({
+            ok: true,
+            dryRun: true,
+            message: "DRY RUN: analysed " + plan.length + " frame(s), " + nReplaced + " replaced, " + nMixed + " mixed, " + names.length + " target layer(s). Report: Desktop/Plan_text_report.txt",
+            stats: { frames: plan.length, replaced: nReplaced, mixed: nMixed, targetLayers: names.length }
+        });
     }
 
     // =====================================================================
@@ -384,7 +399,6 @@
                 if (PL.srcName !== PL.order[0]) { if (moveTo(tf2, tl)) moved++; else failed++; }
                 continue;
             }
-            // ---- split a mixed frame: one duplicate per target layer, other lines blanked ----
             var cur = String(tf2.contents), curUnits = splitUnits(cur), dups = [], okSplit = (curUnits.length === PL.nUnits), gi, ui, rg;
             if (okSplit) {
                 try {
@@ -413,20 +427,39 @@
         } catch (eFrame) { failed++; }
     }
 
-    // layer visibility
     var origL = null;
     for (var c2 = 0; c2 < doc.layers.length; c2++) { if (doc.layers[c2].name === SETTINGS.ORIGINALS_LAYER) origL = doc.layers[c2]; }
     if (origL) { try { origL.visible = false; } catch (e) {} }
     for (var ln in layerVisible) { if (layerVisible[ln] === false && layerCache[ln]) { try { layerCache[ln].visible = false; } catch (e) {} } }
     restoreSource();
+
     var sec = Math.round((new Date().getTime() - t0) / 1000);
     writeReport("\nMoved: " + moved + "  replaced: " + replacedDone + "  split: " + splitDone + "  split failed: " + splitFailed +
                 "  failed: " + failed + "  replace failed: " + replFailed + (cancelled ? "  (CANCELLED)" : "") + "\nTime: " + sec + " s\n");
     pClose();
     app.userInteractionLevel = oldUI;
-    app.redraw();
-    alert((cancelled ? "CANCELLED.\n" : "Done.\n") + "Frames moved: " + moved + "\nFrames with replaced words: " + replacedDone +
-          "\nMixed frames split: " + splitDone + (splitFailed ? "  (could not split: " + splitFailed + ")" : "") +
-          (failed || replFailed ? "\nProblems: " + (failed + replFailed) : "") +
-          "\nTime: " + sec + " s\nReport: Desktop/Plan_text_report.txt");
+    try { app.redraw(); } catch (e) {}
+
+    var summary =
+        (cancelled ? "CANCELLED: " : "") +
+        "Moved " + moved + " frame(s), replaced words in " + replacedDone + ", split " + splitDone + " mixed frame(s)" +
+        (splitFailed ? " (" + splitFailed + " unsplit)" : "") +
+        (failed || replFailed ? " (" + (failed + replFailed) + " issues)" : "") +
+        " in " + sec + "s. Report: Desktop/Plan_text_report.txt";
+
+    return toJson({
+        ok: !cancelled,
+        cancelled: cancelled,
+        message: summary,
+        stats: {
+            moved: moved,
+            replaced: replacedDone,
+            split: splitDone,
+            splitFailed: splitFailed,
+            failed: failed,
+            replaceFailed: replFailed,
+            seconds: sec
+        }
+    });
 })();
+__VG_RESULT__;
