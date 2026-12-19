@@ -371,7 +371,7 @@
             var shiftX = targetCenterX - currCenterX;
 
             var targetTopY = currentBottomY - spacing;
-            var shiftY = targetTopY - b[1];
+            var shiftY = targetTopY - cb[1];
 
             currObj.item.translate(shiftX, shiftY);
 
