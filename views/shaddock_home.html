@@ -243,6 +243,10 @@
         var parsedSpacing = (rawSpacing === "" || rawSpacing === "-") ? null : Number(rawSpacing);
         if (parsedSpacing !== null && !isFinite(parsedSpacing)) parsedSpacing = null;
 
+        try {
+            window.panelInput = parsedSpacing;
+        } catch (eWin) {}
+
         return {
             mode: action,
             spacing: parsedSpacing,
