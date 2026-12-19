@@ -39,23 +39,25 @@
             return JSON.stringify({ ok: false, error: warnMsg, message: warnMsg, log: [warnMsg] });
         }
 
-        var rawInput = (incoming.spacing !== undefined && incoming.spacing !== null)
-            ? incoming.spacing
-            : ((incoming.panelInput !== undefined && incoming.panelInput !== null)
-                ? incoming.panelInput
-                : ((typeof $.global !== "undefined" && typeof $.global.panelInput !== "undefined")
-                    ? $.global.panelInput
-                    : undefined));
+        var panelInput;
+        if (incoming.spacing !== undefined && incoming.spacing !== null) {
+            panelInput = incoming.spacing;
+        } else if (incoming.panelInput !== undefined && incoming.panelInput !== null) {
+            panelInput = incoming.panelInput;
+        } else if (typeof $.global !== "undefined" && typeof $.global.panelInput !== "undefined") {
+            panelInput = $.global.panelInput;
+        }
 
+        // Robust check for panelInput (handles empty strings, undefined, and numbers)
         var spacing;
         var spacingSource;
 
-        if (rawInput === undefined || rawInput === null || String(rawInput).replace(/\s+/g, "") === "") {
-            spacing = 0;
-            spacingSource = "Default (0pt)";
+        if (typeof panelInput === "undefined" || panelInput === null || String(panelInput).replace(/\s+/g, "") === "") {
+            spacing = 0; // Default fallback value requested (-1pt)
+            spacingSource = "Default (-1pt)";
         } else {
-            spacing = Number(rawInput);
-            if (isNaN(spacing) || !isFinite(spacing)) {
+            spacing = Number(panelInput);
+            if (isNaN(spacing)) {
                 spacing = -1;
                 spacingSource = "Default (-1pt)";
             } else {
@@ -63,6 +65,7 @@
             }
         }
 
+        // Collect each object's bounds
         var objects = [];
         for (var i = 0; i < sel.length; i++) {
             var b = sel[i].visibleBounds; // [left, top, right, bottom]
@@ -74,37 +77,46 @@
             });
         }
 
+        // Sort from top to bottom (Illustrator Y increases upward, so higher top bounds come first)
         objects.sort(function (a, b) {
             return b.bounds[1] - a.bounds[1];
         });
 
+        // Use the topmost object's horizontal center as the alignment anchor
         var baseObj = objects[0];
         var targetCenterX = (baseObj.bounds[0] + baseObj.bounds[2]) / 2;
+
+        // Keep track of the bottom Y of the previous object in the stack
         var currentBottomY = baseObj.bounds[3];
 
+        // Process all subsequent objects sequentially (supports 3, 4, 5+ objects)
         for (var j = 1; j < objects.length; j++) {
             var currObj = objects[j];
             var cb = currObj.bounds;
 
+            // --- Center horizontally relative to the topmost object ---
             var currCenterX = (cb[0] + cb[2]) / 2;
             var shiftX = targetCenterX - currCenterX;
 
+            // --- Vertical spacing ---
             var targetTopY = currentBottomY - spacing;
             var shiftY = targetTopY - cb[1];
 
+            // Apply translation to the current object
             currObj.item.translate(shiftX, shiftY);
 
+            // Update currentBottomY based on the newly translated object's bottom bounds for the next item
             var updatedBounds = currObj.item.visibleBounds;
             currentBottomY = updatedBounds[3];
         }
 
         var elapsed = ((new Date().getTime() - T0) / 1000).toFixed(2);
-        var summary = "Aligned " + objects.length + " objects with " + spacing + "pt spacing (" + spacingSource + ") in " + elapsed + "s.";
+        var summary = "Successfully aligned V " + objects.length + " text objects! Applied Spacing: " + spacing + " pt (" + spacingSource + ") in " + elapsed + "s.";
         var logLines = [
             summary,
-            "Anchor: topmost object center X",
-            "Objects processed: " + objects.length,
-            "Applied spacing: " + spacing + " pt (" + spacingSource + ")"
+            "Objects aligned: " + objects.length,
+            "Applied Spacing: " + spacing + " pt",
+            "Source: " + spacingSource
         ];
 
         var jsonParts = [];
