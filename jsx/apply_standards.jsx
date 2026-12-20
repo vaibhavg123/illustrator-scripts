@@ -45,8 +45,11 @@
         return null;
     }
 
+    // Prefers the payload object that actually carries the panel data
+    // (standards / spacing) instead of returning the first object found.
     function readExternalPayload() {
         var payloadNames = ["VG_PAYLOAD", "panelPayload", "vgPayload", "scriptPayload", "payload", "inputPayload"];
+        var fallback = null;
         for (var i = 0; i < payloadNames.length; i++) {
             var name = payloadNames[i];
             var parsed = null;
@@ -61,10 +64,13 @@
                 } catch (e2) {}
             }
             if (parsed && typeof parsed === "object") {
-                return parsed;
+                if (parsed.standards || typeof parsed.verticalSpacingPt !== "undefined") {
+                    return parsed;
+                }
+                if (!fallback) fallback = parsed;
             }
         }
-        return {};
+        return fallback || {};
     }
 
     function extractSpacing(payloadObj) {
