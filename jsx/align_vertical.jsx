@@ -311,11 +311,12 @@
                 continue;
             }
 
-            // Order top-to-bottom as they currently sit
-            members.sort(function (a, b) {
-                if (b.top !== a.top) return b.top - a.top;
-                return a.left - b.left;
-            });
+            // Fixed order: Room Names (top), Dimensions, Ceiling Height (bottom).
+            // The block starts at the highest top edge among its texts.
+            var stackTopY = members[0].top;
+            for (var q = 1; q < members.length; q++) {
+                if (members[q].top > stackTopY) stackTopY = members[q].top;
+            }
 
             var anchorX = set.room.cx;
             var currentBottomY = null;
@@ -328,7 +329,9 @@
                 var shiftX = anchorX - centerX;
                 var shiftY = 0;
 
-                if (m > 0) {
+                if (m === 0) {
+                    shiftY = stackTopY - bb[1];
+                } else {
                     shiftY = (currentBottomY - spacing) - bb[1];
                 }
 
@@ -346,7 +349,7 @@
             setsAligned++;
             itemsMoved += movedInSet;
             if (logLines.length < MAX_LOG_SETS) {
-                logLines.push("\"" + itemLabel(set.room.item, set.idx) + "\": aligned " + members.length + " (" + parts.join(" + ") + ")");
+                logLines.push("\"" + itemLabel(set.room.item, set.idx) + "\": aligned " + members.length + " (" + parts.join(" > ") + ")");
             }
         }
 
