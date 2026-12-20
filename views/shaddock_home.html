@@ -39,17 +39,47 @@
             </div>
         </div>
 
-        <div class="action-btn-row" style="display:flex; flex-direction:column; align-items:flex-start; gap:8px; margin-top:10px;">
-            <button type="button" class="tool-btn secondary" data-jsx="jsx/sh_text_clean.jsx">Clean Texts</button>
+        <!-- Plan Text Sorter (libraries live HERE, not in the .jsx) -->
+        <div style="margin-top:12px; padding-top:10px; border-top:1px solid rgba(255,255,255,0.12);">
+            <h4 style="margin:0;">Plan Text Sorter</h4>
+            <p style="margin:6px 0 0; font-size:10px; line-height:1.45; color:#9fb0c3;">
+                Text libraries are read from the two boxes below (one entry per line, exact whole-text match, not case sensitive).
+                <strong style="color:#cbd5e1;">Find = Replace</strong> renames and sorts, <strong style="color:#cbd5e1;">Find</strong> only sorts.
+                Lines starting with # are ignored. Edits are saved automatically.
+            </p>
 
-            <div class="lo-loading-below" style="display:none; width:100%;">
-                <div class="lo-progress-wrap" style="height:4px; width:100%; background:rgba(255,255,255,0.1); border-radius:999px; overflow:hidden;">
-                    <div class="lo-progress-bar" style="height:100%; width:20%; background:#7cc4fa; border-radius:999px; transition:width 0.25s ease;"></div>
-                </div>
+            <!-- Room Names library -->
+            <div style="display:flex; align-items:center; justify-content:space-between; margin-top:8px;">
+                <label for="loLibRooms" style="font-size:11px; color:#cbd5e1;">Room Names library</label>
+                <span id="loLibRoomsCount" style="font-size:10px; color:#9fb0c3;">0 entries</span>
+            </div>
+            <textarea id="loLibRooms" rows="9" spellcheck="false" autocomplete="off" wrap="off" title="Room Names library: one entry per line"
+                style="width:100%; box-sizing:border-box; margin-top:3px; padding:5px 7px; font-size:10px; line-height:1.4; font-family:Consolas, Menlo, monospace; resize:vertical; white-space:pre; overflow:auto; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;"></textarea>
+
+            <!-- Small library -->
+            <div style="display:flex; align-items:center; justify-content:space-between; margin-top:8px;">
+                <label for="loLibSmall" style="font-size:11px; color:#cbd5e1;">Small library</label>
+                <span id="loLibSmallCount" style="font-size:10px; color:#9fb0c3;">0 entries</span>
+            </div>
+            <textarea id="loLibSmall" rows="7" spellcheck="false" autocomplete="off" wrap="off" title="Small library: one entry per line"
+                style="width:100%; box-sizing:border-box; margin-top:3px; padding:5px 7px; font-size:10px; line-height:1.4; font-family:Consolas, Menlo, monospace; resize:vertical; white-space:pre; overflow:auto; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;"></textarea>
+
+            <div style="display:flex; gap:6px; margin-top:6px;">
+                <button type="button" id="loLibReset" class="tool-btn secondary" style="padding:4px 10px; font-size:10px;">Reset both to defaults</button>
             </div>
 
-            <p class="lo-status" style="display:none; margin:0; font-size:11px; color:#9fb0c3;"></p>
-            <pre class="lo-log" style="display:none; width:100%; box-sizing:border-box; max-height:140px; overflow:auto; margin:0; padding:6px 8px; font-size:10px; line-height:1.35; background:rgba(0,0,0,0.28); border:1px solid rgba(255,255,255,0.1); border-radius:4px; color:#cbd5e1; white-space:pre-wrap;"></pre>
+            <div class="action-btn-row" style="display:flex; flex-direction:column; align-items:flex-start; gap:8px; margin-top:10px;">
+                <button type="button" class="tool-btn secondary" data-jsx="jsx/sh_text_clean.jsx">Clean Texts</button>
+
+                <div class="lo-loading-below" style="display:none; width:100%;">
+                    <div class="lo-progress-wrap" style="height:4px; width:100%; background:rgba(255,255,255,0.1); border-radius:999px; overflow:hidden;">
+                        <div class="lo-progress-bar" style="height:100%; width:20%; background:#7cc4fa; border-radius:999px; transition:width 0.25s ease;"></div>
+                    </div>
+                </div>
+
+                <p class="lo-status" style="display:none; margin:0; font-size:11px; color:#9fb0c3;"></p>
+                <pre class="lo-log" style="display:none; width:100%; box-sizing:border-box; max-height:140px; overflow:auto; margin:0; padding:6px 8px; font-size:10px; line-height:1.35; background:rgba(0,0,0,0.28); border:1px solid rgba(255,255,255,0.1); border-radius:4px; color:#cbd5e1; white-space:pre-wrap;"></pre>
+            </div>
         </div>
     </div>
 
@@ -222,6 +252,54 @@
 
 <script>
 (function () {
+    // ------------------------------------------------------------------
+    // Default text libraries. They live ONLY here (the .jsx has none).
+    // One entry per line:  Find = Replace   (rename + sort)   |   Find   (sort only)
+    // ------------------------------------------------------------------
+    var DEFAULT_ROOMS_LIB = [
+        "Bed 2 = Bedroom 2",
+        "Bed 3 = Bedroom 3",
+        "Bed 4 = Bedroom 4",
+        "Bedroom 2",
+        "Bedroom 3",
+        "Bedroom 4",
+        "Bath 2",
+        "Bath 3",
+        "Bath 4",
+        "His Closet",
+        "Hers Closet",
+        "Utility = Laundry",
+        "Casual Dining",
+        "Kitchen",
+        "Pantry",
+        "Media",
+        "1 Car Garage",
+        "2 Car Garage",
+        "Study",
+        "Cov. Entry",
+        "Cov. Patio",
+        "Pwdr",
+        "Foyer",
+        "Laundry",
+        "Family Room",
+        "Family Center",
+        "Master Bath",
+        "Master Bedroom"
+    ];
+    var DEFAULT_SMALL_LIB = [
+        "OPT. SLIDING DOORS",
+        "OPT. CAB",
+        "OPT. FREE STANDING TUB",
+        "OPT. FRENCH DOORS",
+        "OPT. DOORS",
+        "OPT. DOOR",
+        "OPT. MUD BENCH",
+        "OPT. SINK & CAB.",
+        "OPT. FIREPLACE = OPT. FIREPLACE"
+    ];
+    var LIB_STORE_ROOMS = "vgTools.textLib.rooms.v1";
+    var LIB_STORE_SMALL = "vgTools.textLib.small.v1";
+
     function bindTabs(container) {
         var root = container || document;
         var tabBar = root.querySelector("#loTabBar");
@@ -314,6 +392,73 @@
                 if (this.value !== cleaned) this.value = cleaned;
             });
         }
+    }
+
+    // ------------------------------------------------------------------
+    // Text libraries (Room Names / Small): boxes, auto-save, reset, payload
+    // ------------------------------------------------------------------
+    function storeGet(key) {
+        try { return window.localStorage ? window.localStorage.getItem(key) : null; } catch (e) { return null; }
+    }
+    function storeSet(key, val) {
+        try { if (window.localStorage) window.localStorage.setItem(key, val); } catch (e) {}
+    }
+    function countLibEntries(text) {
+        var lines = String(text || "").split(/\r\n|\r|\n/), n = 0;
+        for (var i = 0; i < lines.length; i++) {
+            var ln = lines[i].replace(/^\s+|\s+$/g, "");
+            if (ln && ln.charAt(0) !== "#") n++;
+        }
+        return n;
+    }
+
+    function bindLibraries(container) {
+        var root = container || document;
+        var rooms = root.querySelector("#loLibRooms");
+        var small = root.querySelector("#loLibSmall");
+        if (!rooms || !small || rooms.dataset.libBound === "true") return;
+        rooms.dataset.libBound = "true";
+
+        var roomsCount = root.querySelector("#loLibRoomsCount");
+        var smallCount = root.querySelector("#loLibSmallCount");
+        var resetBtn = root.querySelector("#loLibReset");
+
+        function refreshCounts() {
+            var a = countLibEntries(rooms.value), b = countLibEntries(small.value);
+            if (roomsCount) roomsCount.textContent = a + (a === 1 ? " entry" : " entries");
+            if (smallCount) smallCount.textContent = b + (b === 1 ? " entry" : " entries");
+        }
+
+        var savedRooms = storeGet(LIB_STORE_ROOMS);
+        var savedSmall = storeGet(LIB_STORE_SMALL);
+        rooms.value = (savedRooms !== null && savedRooms !== undefined) ? savedRooms : DEFAULT_ROOMS_LIB.join("\n");
+        small.value = (savedSmall !== null && savedSmall !== undefined) ? savedSmall : DEFAULT_SMALL_LIB.join("\n");
+        refreshCounts();
+
+        rooms.addEventListener("input", function () { storeSet(LIB_STORE_ROOMS, rooms.value); refreshCounts(); });
+        small.addEventListener("input", function () { storeSet(LIB_STORE_SMALL, small.value); refreshCounts(); });
+
+        if (resetBtn) {
+            resetBtn.addEventListener("click", function () {
+                rooms.value = DEFAULT_ROOMS_LIB.join("\n");
+                small.value = DEFAULT_SMALL_LIB.join("\n");
+                storeSet(LIB_STORE_ROOMS, rooms.value);
+                storeSet(LIB_STORE_SMALL, small.value);
+                refreshCounts();
+                logMsg("[Text Libraries] Reset to defaults.", "info");
+            });
+        }
+    }
+
+    // sent to sh_text_clean.jsx as payload.libraries  (raw text, one entry per line)
+    function getLibraryPayload(root) {
+        var scope = root || document;
+        var rooms = scope.querySelector("#loLibRooms");
+        var small = scope.querySelector("#loLibSmall");
+        return {
+            rooms: rooms ? String(rooms.value || "") : "",
+            small: small ? String(small.value || "") : ""
+        };
     }
 
     function getStandardsPayload(root) {
@@ -713,9 +858,15 @@
     var panelRoot = document.getElementById("loPanelRoot") || document;
     bindTabs(panelRoot);
     bindStandardsInputs(panelRoot);
+    bindLibraries(panelRoot);
     bindScaleCalculator(panelRoot);
-    bindJsxButtons(panelRoot, function () {
-        return getStandardsPayload(panelRoot);
+    bindJsxButtons(panelRoot, function (btn, jsxPath) {
+        var p = getStandardsPayload(panelRoot);
+        // the text sorter gets its Room Names / Small libraries from the boxes in this panel
+        if (/sh_text_clean\.jsx$/i.test(String(jsxPath || ""))) {
+            p.libraries = getLibraryPayload(panelRoot);
+        }
+        return p;
     });
 })();
 </script>
