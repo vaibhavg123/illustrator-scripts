@@ -514,6 +514,51 @@
         return null;
     }
 
+    // Writes the payload into ExtendScript globals BEFORE the JSX runs,
+    // so the scripts can read VG_PAYLOAD / verticalSpacingPt / spacingPt.
+    function pushPayloadToHost(payload, done) {
+        var json = "";
+        try { json = JSON.stringify(payload); } catch (e) { json = "{}"; }
+
+        var esc = json
+            .replace(/\\/g, "\\\\")
+            .replace(/'/g, "\\'")
+            .replace(/\r/g, "\\r")
+            .replace(/\n/g, "\\n")
+            .replace(/\u2028/g, "\\u2028")
+            .replace(/\u2029/g, "\\u2029");
+
+        var sp = Number(payload && payload.verticalSpacingPt);
+        if (!isFinite(sp)) sp = 0;
+
+        var code =
+            "$.global.VG_PAYLOAD='" + esc + "';" +
+            "$.global.panelPayload=$.global.VG_PAYLOAD;" +
+            "$.global.vgPayload=$.global.VG_PAYLOAD;" +
+            "$.global.scriptPayload=$.global.VG_PAYLOAD;" +
+            "$.global.verticalSpacingPt=" + sp + ";" +
+            "$.global.spacingPt=" + sp + ";" +
+            "'ok';";
+
+        var called = false;
+        function once() {
+            if (!called) {
+                called = true;
+                done();
+            }
+        }
+
+        try {
+            var cep = window.__adobe_cep__;
+            if (cep && typeof cep.evalScript === "function") {
+                cep.evalScript(code, once);
+                setTimeout(once, 800); // safety net if the callback never fires
+                return;
+            }
+        } catch (e) {}
+        once();
+    }
+
     function bindJsxButtons(container, getPayload) {
         var root = container || document;
         if (root.dataset.jsxBound === "true") return;
@@ -586,25 +631,27 @@
             var payload = Object.assign({ _fromHtmlUi: true }, extra);
 
             setTimeout(function () {
-                try {
-                    var ret = window.VGTools.runScript(
-                        jsxPath,
-                        payload,
-                        function (res) { finish(res); },
-                        label
-                    );
-                    if (ret && typeof ret.then === "function") {
-                        ret.then(function (r) { finish(r); }, function () { finish(null); });
+                pushPayloadToHost(payload, function () {
+                    try {
+                        var ret = window.VGTools.runScript(
+                            jsxPath,
+                            payload,
+                            function (res) { finish(res); },
+                            label
+                        );
+                        if (ret && typeof ret.then === "function") {
+                            ret.then(function (r) { finish(r); }, function () { finish(null); });
+                        }
+                    } catch (err) {
+                        var errMsg = (err && err.message) ? err.message : String(err);
+                        setLoadingUi(ui, false, 0);
+                        setButtonsBusy(root, false);
+                        setStatus(ui.statusEl, "Error: " + errMsg, "#f87171");
+                        setLog(ui.logEl, ["Error: " + errMsg]);
+                        logMsg("[" + label + "] ERROR -> " + errMsg, "warn");
+                        finish(null);
                     }
-                } catch (err) {
-                    var errMsg = (err && err.message) ? err.message : String(err);
-                    setLoadingUi(ui, false, 0);
-                    setButtonsBusy(root, false);
-                    setStatus(ui.statusEl, "Error: " + errMsg, "#f87171");
-                    setLog(ui.logEl, ["Error: " + errMsg]);
-                    logMsg("[" + label + "] ERROR -> " + errMsg, "warn");
-                    finish(null);
-                }
+                });
             }, 0);
         });
     }
@@ -613,8 +660,8 @@
     bindTabs(panelRoot);
     bindStandardsInputs(panelRoot);
     bindScaleCalculator(panelRoot);
-    bindJsxButtons(panelRoot, function (btn, jsxPath) {
-        return getStandardsPayload(panelRoot, btn, jsxPath);
+    bindJsxButtons(panelRoot, function () {
+        return getStandardsPayload(panelRoot);
     });
 })();
 </script>
