@@ -1,5 +1,4 @@
 <!-- views/layer_organizer.html -->
-
 <div id="loPanelRoot" class="custom-card">
     <div id="loTabBar" style="display:flex; gap:4px; margin-bottom:10px; border-bottom:1px solid rgba(255,255,255,0.12); padding-bottom:6px;">
         <button type="button" id="loTabClean" class="tool-btn" data-tab="clean" style="flex:1; padding:6px 6px; font-size:11px;">
@@ -36,57 +35,58 @@
         <h4>Dimensions & Text Standards</h4>
 
         <div style="display:flex; flex-direction:column; gap:8px; margin-top:10px;">
-            <!-- Font Family / Style -->
-            <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
-                <div>
-                    <label for="loFontFamily" style="display:block; font-size:10px; color:#9fb0c3; margin-bottom:3px;">Font Family</label>
-                    <select id="loFontFamily" style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;">
-                        <option value="Arial" style="background:#1e293b; color:#f1f5f9;">Arial</option>
-                        <option value="Garamond" style="background:#1e293b; color:#f1f5f9;" selected>Garamond</option>
-                        <option value="Century Gothic" style="background:#1e293b; color:#f1f5f9;">Century Gothic</option>
-                    </select>
-                </div>
-                <div>
-                    <label for="loFontStyle" style="display:block; font-size:10px; color:#9fb0c3; margin-bottom:3px;">Font Style</label>
-                    <select id="loFontStyle" style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;">
-                        <option value="Regular" style="background:#1e293b; color:#f1f5f9;" selected>Regular</option>
-                        <option value="Bold" style="background:#1e293b; color:#f1f5f9;">Bold</option>
-                        <option value="Italic" style="background:#1e293b; color:#f1f5f9;">Italic</option>
-                        <option value="Narrow" style="background:#1e293b; color:#f1f5f9;">Narrow</option>
-                    </select>
-                </div>
-            </div>
-            <div style="display:grid; grid-template-columns:1fr 64px; gap:6px; align-items:center; font-size:10px; color:#9fb0c3; padding:0 2px;">
-                <span>Layer / Group</span>
-                <span>Size (pt)</span>
-                            </div>
+            <div style="font-size:10px; color:#9fb0c3; padding:0 2px;">Per layer: size (pt), font family, font style</div>
 
             <!-- Room Names -->
-            <div style="display:grid; grid-template-columns:1fr 64px; gap:6px; align-items:center;">
-                <label for="loSizeRooms" style="font-size:11px; color:#cbd5e1;">Room Names</label>
-                <input id="loSizeRooms" type="text" inputmode="decimal" value="10" autocomplete="off"
-                    style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;" />
+            <div style="display:flex; flex-direction:column; gap:5px; padding-bottom:8px; border-bottom:1px solid rgba(255,255,255,0.08);">
+                <div style="display:grid; grid-template-columns:1fr 64px; gap:6px; align-items:center;">
+                    <label for="loSizeRooms" style="font-size:11px; color:#cbd5e1;">Room Names</label>
+                    <input id="loSizeRooms" type="text" inputmode="decimal" value="10" autocomplete="off" title="Size (pt)"
+                        style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;" />
+                </div>
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
+                    <select id="loFontRooms" title="Font Family" style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;"><option value="Arial" style="background:#1e293b; color:#f1f5f9;">Arial</option><option value="Garamond" style="background:#1e293b; color:#f1f5f9;" selected>Garamond</option><option value="Century Gothic" style="background:#1e293b; color:#f1f5f9;">Century Gothic</option></select>
+                    <select id="loStyleRooms" title="Font Style" style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;"><option value="Regular" style="background:#1e293b; color:#f1f5f9;" selected>Regular</option><option value="Bold" style="background:#1e293b; color:#f1f5f9;">Bold</option><option value="Italic" style="background:#1e293b; color:#f1f5f9;">Italic</option><option value="Narrow" style="background:#1e293b; color:#f1f5f9;">Narrow</option></select>
+                </div>
             </div>
 
             <!-- Dimensions -->
-            <div style="display:grid; grid-template-columns:1fr 64px; gap:6px; align-items:center;">
-                <label for="loSizeDims" style="font-size:11px; color:#cbd5e1;">Dimensions</label>
-                <input id="loSizeDims" type="text" inputmode="decimal" value="8" autocomplete="off"
-                    style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;" />
+            <div style="display:flex; flex-direction:column; gap:5px; padding-bottom:8px; border-bottom:1px solid rgba(255,255,255,0.08);">
+                <div style="display:grid; grid-template-columns:1fr 64px; gap:6px; align-items:center;">
+                    <label for="loSizeDims" style="font-size:11px; color:#cbd5e1;">Dimensions</label>
+                    <input id="loSizeDims" type="text" inputmode="decimal" value="8" autocomplete="off" title="Size (pt)"
+                        style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;" />
+                </div>
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
+                    <select id="loFontDims" title="Font Family" style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;"><option value="Arial" style="background:#1e293b; color:#f1f5f9;">Arial</option><option value="Garamond" style="background:#1e293b; color:#f1f5f9;" selected>Garamond</option><option value="Century Gothic" style="background:#1e293b; color:#f1f5f9;">Century Gothic</option></select>
+                    <select id="loStyleDims" title="Font Style" style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;"><option value="Regular" style="background:#1e293b; color:#f1f5f9;" selected>Regular</option><option value="Bold" style="background:#1e293b; color:#f1f5f9;">Bold</option><option value="Italic" style="background:#1e293b; color:#f1f5f9;">Italic</option><option value="Narrow" style="background:#1e293b; color:#f1f5f9;">Narrow</option></select>
+                </div>
             </div>
 
             <!-- Ceiling Height -->
-            <div style="display:grid; grid-template-columns:1fr 64px; gap:6px; align-items:center;">
-                <label for="loSizeCeiling" style="font-size:11px; color:#cbd5e1;">Ceiling Height</label>
-                <input id="loSizeCeiling" type="text" inputmode="decimal" value="6" autocomplete="off"
-                    style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;" />
+            <div style="display:flex; flex-direction:column; gap:5px; padding-bottom:8px; border-bottom:1px solid rgba(255,255,255,0.08);">
+                <div style="display:grid; grid-template-columns:1fr 64px; gap:6px; align-items:center;">
+                    <label for="loSizeCeiling" style="font-size:11px; color:#cbd5e1;">Ceiling Height</label>
+                    <input id="loSizeCeiling" type="text" inputmode="decimal" value="6" autocomplete="off" title="Size (pt)"
+                        style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;" />
+                </div>
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
+                    <select id="loFontCeiling" title="Font Family" style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;"><option value="Arial" style="background:#1e293b; color:#f1f5f9;">Arial</option><option value="Garamond" style="background:#1e293b; color:#f1f5f9;" selected>Garamond</option><option value="Century Gothic" style="background:#1e293b; color:#f1f5f9;">Century Gothic</option></select>
+                    <select id="loStyleCeiling" title="Font Style" style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;"><option value="Regular" style="background:#1e293b; color:#f1f5f9;" selected>Regular</option><option value="Bold" style="background:#1e293b; color:#f1f5f9;">Bold</option><option value="Italic" style="background:#1e293b; color:#f1f5f9;">Italic</option><option value="Narrow" style="background:#1e293b; color:#f1f5f9;">Narrow</option></select>
+                </div>
             </div>
 
             <!-- Small -->
-            <div style="display:grid; grid-template-columns:1fr 64px; gap:6px; align-items:center;">
-                <label for="loSizeSmall" style="font-size:11px; color:#cbd5e1;">Small</label>
-                <input id="loSizeSmall" type="text" inputmode="decimal" value="5" autocomplete="off"
-                    style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;" />
+            <div style="display:flex; flex-direction:column; gap:5px; padding-bottom:8px; border-bottom:1px solid rgba(255,255,255,0.08);">
+                <div style="display:grid; grid-template-columns:1fr 64px; gap:6px; align-items:center;">
+                    <label for="loSizeSmall" style="font-size:11px; color:#cbd5e1;">Small</label>
+                    <input id="loSizeSmall" type="text" inputmode="decimal" value="5" autocomplete="off" title="Size (pt)"
+                        style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;" />
+                </div>
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
+                    <select id="loFontSmall" title="Font Family" style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;"><option value="Arial" style="background:#1e293b; color:#f1f5f9;">Arial</option><option value="Garamond" style="background:#1e293b; color:#f1f5f9;" selected>Garamond</option><option value="Century Gothic" style="background:#1e293b; color:#f1f5f9;">Century Gothic</option></select>
+                    <select id="loStyleSmall" title="Font Style" style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;"><option value="Regular" style="background:#1e293b; color:#f1f5f9;" selected>Regular</option><option value="Bold" style="background:#1e293b; color:#f1f5f9;">Bold</option><option value="Italic" style="background:#1e293b; color:#f1f5f9;">Italic</option><option value="Narrow" style="background:#1e293b; color:#f1f5f9;">Narrow</option></select>
+                </div>
             </div>
 
             <div class="action-btn-row" style="display:flex; flex-direction:column; align-items:flex-start; gap:8px; margin-top:6px;">
@@ -293,8 +293,6 @@
         }
 
         var sp = getVerticalSpacingValue(root, 0);
-        var fontFamily = readFont("loFontFamily", "Garamond");
-        var fontStyle = readFont("loFontStyle", "Regular");
 
         return {
             verticalSpacingPt: sp.value,
@@ -306,31 +304,29 @@
                 spacingSource: sp.source
             },
             standards: {
-                fontFamily: fontFamily,
-                fontStyle: fontStyle,
                 rooms: {
                     layerName: "Room Names",
                     sizePt: readSize("loSizeRooms", 10),
-                    fontName: fontFamily,
-                    fontStyle: fontStyle
+                    fontName: readFont("loFontRooms", "Garamond"),
+                    fontStyle: readFont("loStyleRooms", "Regular")
                 },
                 dimensions: {
                     layerName: "Dimensions",
                     sizePt: readSize("loSizeDims", 8),
-                    fontName: fontFamily,
-                    fontStyle: fontStyle
+                    fontName: readFont("loFontDims", "Garamond"),
+                    fontStyle: readFont("loStyleDims", "Regular")
                 },
                 ceiling: {
                     layerName: "Ceiling Height",
                     sizePt: readSize("loSizeCeiling", 6),
-                    fontName: fontFamily,
-                    fontStyle: fontStyle
+                    fontName: readFont("loFontCeiling", "Garamond"),
+                    fontStyle: readFont("loStyleCeiling", "Regular")
                 },
                 small: {
                     layerName: "Small",
                     sizePt: readSize("loSizeSmall", 5),
-                    fontName: fontFamily,
-                    fontStyle: fontStyle
+                    fontName: readFont("loFontSmall", "Garamond"),
+                    fontStyle: readFont("loStyleSmall", "Regular")
                 }
             }
         };
