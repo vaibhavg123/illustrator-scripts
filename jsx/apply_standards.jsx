@@ -128,13 +128,15 @@
     function pickSpec(key, defaultLayer, defaultSize, defaultFont) {
         var entry = stdIn[key] || {};
         var sz = parseFloat(entry.sizePt);
-        var fn = trimStr(entry.fontName);
+        var fam = trimStr(stdIn.fontFamily) || trimStr(entry.fontName);
+        var sty = trimStr(stdIn.fontStyle) || trimStr(entry.fontStyle);
         var ln = trimStr(entry.layerName);
         return {
             key: key,
             layerName: ln || defaultLayer,
             sizePt: (isFinite(sz) && sz > 0) ? sz : defaultSize,
-            fontName: fn || defaultFont
+            fontName: fam || defaultFont,
+            fontStyle: sty || "Regular"
         };
     }
 
@@ -169,27 +171,17 @@
         }
     }
 
-    function resolveTextFont(fontName) {
+    var FONT_CACHE = {};
+    function resolveTextFont(fontName, fontStyle) {
         var raw = trimStr(fontName) || "Garamond";
-        var compact = raw.replace(/\s+/g, "");
-        var normTarget = normalizeToken(raw);
+        var styleWanted = normalizeToken(fontStyle) || "regular";
+        var cacheKey = raw + "|" + styleWanted;
+        if (FONT_CACHE.hasOwnProperty(cacheKey)) return FONT_CACHE[cacheKey];
 
-        var directCandidates = [
-            raw,
-            compact,
-            compact + "-Regular",
-            compact + "Pro-Regular",
-            compact + "MT",
-            "A" + compact + "Pro-Regular",
-            "Adobe" + compact + "Pro-Regular"
-        ];
-
-        for (var c = 0; c < directCandidates.length; c++) {
-            try {
-                var directFont = app.textFonts.getByName(directCandidates[c]);
-                if (directFont) return directFont;
-            } catch (eDirect) {}
-        }
+        var t = normalizeToken(raw);
+        var wantBold = (styleWanted === "bold");
+        var wantItalic = (styleWanted === "italic" || styleWanted === "oblique");
+        var wantNarrow = (styleWanted === "narrow" || styleWanted === "condensed");
 
         var bestFont = null;
         var bestScore = -1;
@@ -197,27 +189,45 @@
         for (var i = 0; i < app.textFonts.length; i++) {
             var f = app.textFonts[i];
             try {
-                var psName = String(f.name || "");
-                var famName = String(f.family || "");
-                var styleName = String(f.style || "");
+                var nPs = normalizeToken(f.name);
+                var nFam = normalizeToken(f.family);
+                var nStyle = normalizeToken(f.style);
+                var combo = nStyle + "|" + nPs;
 
-                var nPs = normalizeToken(psName);
-                var nFam = normalizeToken(famName);
-                var nStyle = normalizeToken(styleName);
-                var nFull = normalizeToken(famName + styleName);
+                var isBold = (combo.indexOf("bold") !== -1 || combo.indexOf("black") !== -1 ||
+                              combo.indexOf("heavy") !== -1 || combo.indexOf("semibold") !== -1 ||
+                              combo.indexOf("demi") !== -1);
+                var isItalic = (combo.indexOf("italic") !== -1 || combo.indexOf("oblique") !== -1);
+                var isNarrowFont = (nFam.indexOf("narrow") !== -1 || nFam.indexOf("condensed") !== -1 ||
+                                    combo.indexOf("narrow") !== -1 || combo.indexOf("condensed") !== -1);
+                var isLight = (combo.indexOf("light") !== -1 || combo.indexOf("thin") !== -1);
+                var famBase = nFam.replace(/narrow|condensed/g, "");
 
                 var score = 0;
-                var isRegularStyle = (nStyle === "regular" || nStyle === "roman" || nStyle === "book" || nStyle === "");
 
-                if (nPs === normTarget || nFull === normTarget) {
-                    score = 100;
-                } else if (nFam === normTarget) {
-                    score = isRegularStyle ? 95 : 80;
-                } else if (nFam.indexOf(normTarget) === 0 || nPs.indexOf(normTarget) === 0) {
-                    score = isRegularStyle ? 75 : 60;
-                } else if (nFam.indexOf(normTarget) !== -1 || nPs.indexOf(normTarget) !== -1) {
-                    score = isRegularStyle ? 55 : 40;
+                if (wantNarrow) {
+                    if (!isNarrowFont) continue;
+                    if (famBase === t) score = 95;
+                    else if (famBase.indexOf(t) === 0) score = 70;
+                    else continue;
+                    if (isBold || isItalic) score -= 30;
+                } else {
+                    if (isNarrowFont) continue;
+                    if (nFam === t) score = 90;
+                    else if (nFam.indexOf(t) === 0) score = 65;
+                    else if (nPs.indexOf(t) === 0) score = 55;
+                    else if (nFam.indexOf(t) !== -1) score = 45;
+                    else continue;
+
+                    if (wantBold) {
+                        score += (isBold && !isItalic) ? 10 : -30;
+                    } else if (wantItalic) {
+                        score += (isItalic && !isBold) ? 10 : -30;
+                    } else {
+                        score += (!isBold && !isItalic) ? 10 : -30;
+                    }
                 }
+                if (isLight) score -= 15;
 
                 if (score > bestScore) {
                     bestScore = score;
@@ -226,7 +236,9 @@
             } catch (eScan) {}
         }
 
-        return (bestScore >= 40) ? bestFont : null;
+        var result = (bestScore >= 40) ? bestFont : null;
+        FONT_CACHE[cacheKey] = result;
+        return result;
     }
 
     function applyFontAndSize(tf, fontObj, sizePt) {
@@ -296,7 +308,7 @@
         collectTextFramesInLayer(layerObj, frames);
         totalSelected += frames.length;
 
-        var fontObj = resolveTextFont(sp.fontName);
+        var fontObj = resolveTextFont(sp.fontName, sp.fontStyle);
         var updatedInLayer = 0;
         var fontWarnings = 0;
 
@@ -322,9 +334,9 @@
 
         totalUpdated += updatedInLayer;
         var detail = sp.layerName + ": selected " + frames.length + ", updated " + updatedInLayer +
-            " -> " + sp.sizePt + "pt, font=" + (fontObj ? fontObj.name : sp.fontName);
+            " -> " + sp.sizePt + "pt, font=" + (fontObj ? fontObj.name : sp.fontName + " " + sp.fontStyle);
         if (!fontObj) {
-            detail += " [font not found: " + sp.fontName + "]";
+            detail += " [font not found: " + sp.fontName + " " + sp.fontStyle + "]";
         } else if (fontWarnings > 0) {
             detail += " [font warning on " + fontWarnings + " frame(s)]";
         }
