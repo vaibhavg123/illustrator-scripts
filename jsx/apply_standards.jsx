@@ -128,8 +128,8 @@
     function pickSpec(key, defaultLayer, defaultSize, defaultFont) {
         var entry = stdIn[key] || {};
         var sz = parseFloat(entry.sizePt);
-        var fam = trimStr(stdIn.fontFamily) || trimStr(entry.fontName);
-        var sty = trimStr(stdIn.fontStyle) || trimStr(entry.fontStyle);
+        var fam = trimStr(entry.fontName);
+        var sty = trimStr(entry.fontStyle);
         var ln = trimStr(entry.layerName);
         return {
             key: key,
