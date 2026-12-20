@@ -1,4 +1,6 @@
 #target illustrator
+// sh_text_clean.jsx - sorts Ceiling Height / Room Names / Dimensions / Small text.
+// Room Names and Small libraries are NOT stored here: they are read from the panel payload.
 
 (function () {
     if (app.documents.length === 0) {
@@ -24,9 +26,6 @@
         DO_SMALL: true,
         DRY_RUN: false,                 // true = only count, change nothing
         SILENT: !!hasPanelBridge,       // true = no final alert when run from panel
-        LIBRARY_FILE: "TextLibrary.txt",
-        SMALL_LIBRARY_FILE: "SmallLibrary.txt",
-        CREATE_SMALL_LIBRARY: false,    // true = create SmallLibrary.txt from SMALL_TEXTS if missing
         KEEP_CASE: true,                // BED 4 -> BEDROOM 4 (follows the case style of the original)
         MAX_TEXT_LEN: 80,               // longer texts are never labels: skipped before any matching
         PAIR_MAX_GAP_FACTOR: 2.0,       // split labels: max gap = factor x frame size
@@ -42,18 +41,6 @@
         CENTER_ALL_TEXT_AT_END: true,   // true = center-justify text frames at end without moving position
         CENTER_ONLY_SORTED_TEXT: false, // false = all doc.textFrames; true = only frames sorted in this run
 
-        SMALL_TEXTS: [
-            "OPT. SLIDING DOORS",
-            "OPT. CAB",
-            "OPT. FREE STANDING TUB",
-            "OPT. FRENCH DOORS",
-            "OPT. DOORS",
-            "OPT. DOOR",
-            "OPT. MUD BENCH",
-            "OPT. SINK & CAB.",
-            "OPT. FIREPLACE = OPT. FIREPLACE"
-        ],
-
         // whole-frame ceiling labels; trailing period and the CLG abbreviation are accepted:
         //   12' CEILING   20' CEILING.   20' CLG.   20' CLG   10'-6" CEILING   12 FT CLG.
         CEILING_PATTERNS: [ /^\d+(\.\d+)?\s*'\s*(-?\s*\d+\s*"?)?\s*(CEILING|CLG)\.?$/i, /^\d+(\.\d+)?\s*FT\.?\s*(CEILING|CLG)\.?$/i ],
@@ -64,39 +51,10 @@
             /^\d+(\.\d+)?\s*'?\s*(-\s*\d+(\s+\d+\/\d+)?\s*"?)?\s*[X\u00D7]\s*\d+(\.\d+)?\s*'?\s*(-\s*\d+(\s+\d+\/\d+)?\s*"?)?$/i,
             /^\d+\s*'\s*-\s*\d+(\s+\d+\/\d+)?\s*"?$/,
             /^\d+(\.\d+)?\s*(m|mm|cm)?\s*[X\u00D7]\s*\d+(\.\d+)?\s*(m|mm|cm)$/i
-        ],
-
-        DEFAULTS: [
-            "Bed 2 = Bedroom 2",
-            "Bed 3 = Bedroom 3",
-            "Bed 4 = Bedroom 4",
-            "Bedroom 2",
-            "Bedroom 3",
-            "Bedroom 4",
-            "Bath 2",
-            "Bath 3",
-            "Bath 4",
-            "His Closet",
-            "Hers Closet",
-            "Utility = Laundry",
-            "Casual Dining",
-            "Kitchen",
-            "Pantry",
-            "Media",
-            "1 Car Garage",
-            "2 Car Garage",
-            "Study",
-            "Cov. Entry",
-            "Cov. Patio",
-            "Pwdr",
-            "Foyer",
-            "Laundry",
-            "Family Room",
-            "Family Center",
-            "Master Bath",
-            "Master Bedroom"
         ]
     };
+
+    // ======================= helpers    };
 
     // ======================= helpers =======================
     function norm(s) {
@@ -264,9 +222,28 @@
             .replace(/\n/g, "\\n");
     }
 
-    // ======================= libraries =======================
-    var scriptFolder = $.fileName ? File($.fileName).parent : Folder.current;
-
+    // ======================= libraries: ONLY from the panel payload =======================
+    // The panel (layer_organizer.html) sends { libraries: { rooms: "<text>", small: "<text>" } }.
+    // One entry per line:   Find = Replace   (rename + sort)    or    Find   (sort only).   '#' = comment.
+    function readPayload() {
+        var g = $.global, cand = [g.VG_PAYLOAD, g.panelPayload, g.vgPayload, g.scriptPayload], i, p;
+        for (i = 0; i < cand.length; i++) {
+            p = cand[i];
+            if (!p) continue;
+            if (typeof p === "string") {
+                try { p = eval("(" + p + ")"); } catch (ePay) { continue; }
+            }
+            if (p && typeof p === "object") return p;
+        }
+        return null;
+    }
+    function libLines(v) {
+        var out = [], k;
+        if (v === null || v === undefined) return out;
+        if (typeof v === "string") return v.split(/\r\n|\r|\n/);
+        if (v.length !== undefined) { for (k = 0; k < v.length; k++) out.push(String(v[k])); }
+        return out;
+    }
     function parseLib(lines) {
         var out = [];
         for (var i = 0; i < lines.length; i++) {
@@ -287,57 +264,24 @@
         return out;
     }
 
-    var lib = [], libSrc = "(rooms off)";
-    if (CFG.DO_ROOMS) {
-        var lf = new File(scriptFolder + "/" + CFG.LIBRARY_FILE);
-        libSrc = "built-in defaults";
-        if (lf.exists && lf.open("r")) {
-            lf.encoding = "UTF-8";
-            var txt = lf.read();
-            lf.close();
-            lib = parseLib(txt.split(/\r\n|\r|\n/));
-            libSrc = lf.fsName;
-        } else {
-            lib = parseLib(CFG.DEFAULTS);
-            try {
-                if (lf.open("w")) {
-                    lf.encoding = "UTF-8";
-                    lf.write("# Room / label text library. One entry per line.\n# Format:  Find = Replace   (exact whole-text match, case-insensitive)\n#          Find             (only moves it to the Room Names layer)\n\n" + CFG.DEFAULTS.join("\n") + "\n");
-                    lf.close();
-                    libSrc = lf.fsName + " (created)";
-                }
-            } catch (eLibCreate) {}
-        }
-    }
-    var map = {};
-    for (var rIdx = 0; rIdx < lib.length; rIdx++) map[lib[rIdx].find] = lib[rIdx];
-    var partMap = CFG.DO_ROOMS ? buildPartMap(lib) : {};
+    var PAYLOAD = readPayload();
+    var LIBS = (PAYLOAD && PAYLOAD.libraries) ? PAYLOAD.libraries : null;
+    var libWarn = LIBS ? "" : "No libraries received from the panel - Room Names and Small matching skipped (press Clean Texts in the panel).";
 
-    var smallLib = [], smallSrc = "(small off)", smallMap = {};
-    if (CFG.DO_SMALL) {
-        smallLib = parseLib(CFG.SMALL_TEXTS);
-        smallSrc = "CFG.SMALL_TEXTS";
-        var slf = new File(scriptFolder + "/" + CFG.SMALL_LIBRARY_FILE);
-        if (slf.exists && slf.open("r")) {
-            slf.encoding = "UTF-8";
-            var stxt = slf.read();
-            slf.close();
-            var extSmall = parseLib(stxt.split(/\r\n|\r|\n/));
-            for (var esIdx = 0; esIdx < extSmall.length; esIdx++) smallLib.push(extSmall[esIdx]);
-            smallSrc = "CFG.SMALL_TEXTS + " + slf.fsName;
-        } else if (CFG.CREATE_SMALL_LIBRARY) {
-            try {
-                if (slf.open("w")) {
-                    slf.encoding = "UTF-8";
-                    slf.write("# Small / option label text library. One entry per line.\n# Format:  Find = Replace   (exact whole-text match, case-insensitive)\n#          Find             (only moves it to the Small layer)\n\n" + CFG.SMALL_TEXTS.join("\n") + "\n");
-                    slf.close();
-                    smallSrc = "CFG.SMALL_TEXTS + " + slf.fsName + " (created)";
-                }
-            } catch (eSmallCreate) {}
-        }
-        for (var sIdx = 0; sIdx < smallLib.length; sIdx++) smallMap[smallLib[sIdx].find] = smallLib[sIdx];
+    var lib = [], libSrc = "(rooms off)", map = {}, partMap = {};
+    if (CFG.DO_ROOMS) {
+        lib = LIBS ? parseLib(libLines(LIBS.rooms)) : [];
+        libSrc = LIBS ? "panel: Room Names box" : "(none from panel)";
+        for (var rIdx = 0; rIdx < lib.length; rIdx++) map[lib[rIdx].find] = lib[rIdx];
+        partMap = buildPartMap(lib);
     }
-    var smallPartMap = CFG.DO_SMALL ? buildPartMap(smallLib) : {};
+    var smallLib = [], smallSrc = "(small off)", smallMap = {}, smallPartMap = {};
+    if (CFG.DO_SMALL) {
+        smallLib = LIBS ? parseLib(libLines(LIBS.small)) : [];
+        smallSrc = LIBS ? "panel: Small box" : "(none from panel)";
+        for (var sIdx = 0; sIdx < smallLib.length; sIdx++) smallMap[smallLib[sIdx].find] = smallLib[sIdx];
+        smallPartMap = buildPartMap(smallLib);
+    }
 
     // ======================= split-label pairing (spatial grid) =======================
     function pairUp(A, B, maxDistPt) {
@@ -630,6 +574,7 @@
 
     var msg = [];
     msg.push((CFG.DRY_RUN ? "DRY RUN - nothing changed\n" : "") + "Text frames scanned: " + n);
+    if (libWarn) msg.push("WARNING: " + libWarn);
     if (CFG.DO_CEILING) msg.push(line("Ceiling height", rC, CFG.LAYER_CEILING, nCeil1 + " whole, " + nPairs + " joined 1-line pair(s), " + (words.length - nPairs) + " lone CEILING word(s), " + unpairedHeights + " unpaired height(s)"));
     if (CFG.DO_ROOMS) msg.push(line("Room names", rR, CFG.LAYER_ROOMS, nRoom1 + " whole + " + nSplit + " split pair(s)") + "\n  Library: " + libSrc + " (" + lib.length + " entries)");
     if (CFG.DO_DIMS) msg.push(line("Dimensions", rD, CFG.LAYER_DIMS));
