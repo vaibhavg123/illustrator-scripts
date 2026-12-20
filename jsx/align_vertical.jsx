@@ -210,13 +210,13 @@
 
     for (var idx = 1; idx < objects.length; idx++) {
         var currObj = objects[idx];
-        var b = currObj.bounds;
+        var cb = currObj.bounds;
 
-        var currCenterX = (b[0] + b[2]) / 2;
+        var currCenterX = (cb[0] + cb[2]) / 2;
         var shiftX = targetCenterX - currCenterX;
 
         var targetTopY = currentBottomY - spacing;
-        var shiftY = targetTopY - b[1];
+        var shiftY = targetTopY - cb[1];
 
         if (isFinite(shiftX) && isFinite(shiftY)) {
             currObj.item.translate(shiftX, shiftY);
