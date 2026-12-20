@@ -104,7 +104,8 @@
 
             <!-- Vertical Align Selection -->
             <div style="margin-top:8px; padding-top:10px; border-top:1px solid rgba(255,255,255,0.12);">
-                <h4 style="margin:0;">Vertical Align Selection</h4>
+                <h4 style="margin:0;">Auto Vertical Align (Room Names sets)</h4>
+                <p style="margin:6px 0 0; font-size:10px; color:#9fb0c3;">Finds the nearest Dimensions and Ceiling Height text for each Room Name and stacks them. Skipped if there is no Room Names layer.</p>
 
                 <div style="display:flex; align-items:center; gap:8px; margin-top:8px;">
                     <label for="loAlignSpacing" style="flex:1; font-size:11px; color:#cbd5e1;">Vertical Spacing (pt)</label>
@@ -114,6 +115,18 @@
                         inputmode="decimal"
                         value="0"
                         placeholder="e.g. 0 or -1"
+                        autocomplete="off"
+                        style="width:84px; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;"
+                    />
+                </div>
+
+                <div style="display:flex; align-items:center; gap:8px; margin-top:8px;">
+                    <label for="loAlignRadius" style="flex:1; font-size:11px; color:#cbd5e1;">Search Radius (pt)</label>
+                    <input
+                        id="loAlignRadius"
+                        type="text"
+                        inputmode="decimal"
+                        value="60"
                         autocomplete="off"
                         style="width:84px; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;"
                     />
@@ -259,7 +272,7 @@
 
     function bindStandardsInputs(container) {
         var root = container || document;
-        var sizeIds = ["loSizeRooms", "loSizeDims", "loSizeCeiling", "loSizeSmall"];
+        var sizeIds = ["loSizeRooms", "loSizeDims", "loSizeCeiling", "loSizeSmall", "loAlignRadius"];
         for (var i = 0; i < sizeIds.length; i++) {
             var inp = root.querySelector("#" + sizeIds[i]);
             if (!inp || inp.dataset.numBound === "true") continue;
@@ -296,6 +309,7 @@
 
         return {
             verticalSpacingPt: sp.value,
+            nearbyRadiusPt: readSize("loAlignRadius", 60),
             spacingPt: sp.value,
             spacingSource: sp.source,
             align: {
@@ -546,6 +560,8 @@
 
         var sp = Number(payload && payload.verticalSpacingPt);
         if (!isFinite(sp)) sp = 0;
+        var rad = Number(payload && payload.nearbyRadiusPt);
+        if (!isFinite(rad) || rad <= 0) rad = 60;
 
         var code =
             "$.global.VG_PAYLOAD='" + esc + "';" +
@@ -554,6 +570,7 @@
             "$.global.scriptPayload=$.global.VG_PAYLOAD;" +
             "$.global.verticalSpacingPt=" + sp + ";" +
             "$.global.spacingPt=" + sp + ";" +
+            "$.global.nearbyRadiusPt=" + rad + ";" +
             "'ok';";
 
         var called = false;
