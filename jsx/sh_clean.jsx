@@ -35,6 +35,7 @@
         ALLOW_VERTICAL_PAIR: true,      // also pair rotated/vertical or side-by-side split label frames
         JOIN_CEILING_PAIRS: true,       // true = join nearby height + CEILING into one frame on ONE line
         REMOVE_MERGED_CEILING_SECOND_FRAME: true, // true = remove second frame after joining ceiling pair (false = clear text)
+        REPLACE_CLG: true,              // true = rename the abbreviation CLG / CLG. to CEILING in ceiling labels (20' CLG. -> 20' CEILING)
         JOIN_SPLIT_PAIRS: true,         // true = join nearby split room/small pair into A1.tf
         KEEP_TWO_LINE_BREAK: true,      // true = join split room/small pair with Illustrator line break "\r" to keep 2 lines
         REMOVE_MERGED_SECOND_FRAME: true, // true = remove B1.tf after joining into A1.tf (false = clear B1.tf text)
@@ -46,16 +47,18 @@
             "OPT. CAB",
             "OPT. FREE STANDING TUB",
             "OPT. FRENCH DOORS",
-    		"OPT. DOORS",
-    		"OPT. DOOR",
-    		"OPT. MUD BENCH",
-    		"OPT. SINK & CAB.",
+            "OPT. DOORS",
+            "OPT. DOOR",
+            "OPT. MUD BENCH",
+            "OPT. SINK & CAB.",
             "OPT. FIREPLACE = OPT. FIREPLACE"
         ],
 
-        CEILING_PATTERNS: [ /^\d+(\.\d+)?\s*'\s*(-?\s*\d+\s*"?)?\s*CEILING$/i, /^\d+(\.\d+)?\s*FT\.?\s*CEILING$/i ],
+        // whole-frame ceiling labels; trailing period and the CLG abbreviation are accepted:
+        //   12' CEILING   20' CEILING.   20' CLG.   20' CLG   10'-6" CEILING   12 FT CLG.
+        CEILING_PATTERNS: [ /^\d+(\.\d+)?\s*'\s*(-?\s*\d+\s*"?)?\s*(CEILING|CLG)\.?$/i, /^\d+(\.\d+)?\s*FT\.?\s*(CEILING|CLG)\.?$/i ],
         CEILING_HEIGHT: /^\d+(\.\d+)?\s*'$/,
-        CEILING_WORD: /^CEILING$/i,
+        CEILING_WORD: /^(CEILING|CLG)\.?$/i,
 
         DIM_PATTERNS: [
             /^\d+(\.\d+)?\s*'?\s*(-\s*\d+(\s+\d+\/\d+)?\s*"?)?\s*[X\u00D7]\s*\d+(\.\d+)?\s*'?\s*(-\s*\d+(\s+\d+\/\d+)?\s*"?)?$/i,
@@ -188,6 +191,30 @@
         if (!CFG.KEEP_CASE) return rep;
         var letters = orig.replace(/[^A-Za-z]/g, "");
         return (letters.length && orig === orig.toUpperCase()) ? rep.toUpperCase() : rep;
+    }
+    // CLG / CLG. -> CEILING (case style follows the original: CLG. -> CEILING, clg. -> ceiling, Clg. -> Ceiling)
+    function fixCeilingAbbr(str) {
+        return String(str).replace(/\bCLG\b\.?/gi, function (m) {
+            var letters = m.replace(/[^A-Za-z]/g, "");
+            if (letters === letters.toUpperCase()) return "CEILING";
+            if (letters === letters.toLowerCase()) return "ceiling";
+            return "Ceiling";
+        });
+    }
+    // rename CLG in one frame (raw = its current text, or null to read it)
+    function renameCeilingFrame(tf, raw) {
+        if (!CFG.REPLACE_CLG || CFG.DRY_RUN) return false;
+        try {
+            var cur = (raw === null || raw === undefined) ? tf.contents : raw;
+            var nw = fixCeilingAbbr(cur);
+            if (nw !== cur) {
+                tf.contents = nw;
+                repState.count++;
+                log.push(norm(cur) + " -> " + norm(nw) + " [Ceiling]");
+                return true;
+            }
+        } catch (eClg) {}
+        return false;
     }
     function joinTwoLines(partA, partB) {
         var sep = CFG.KEEP_TWO_LINE_BREAK ? "\r" : " ";
@@ -452,6 +479,7 @@
         try {
             var s = tf.contents;
             if (!s || s.length > CFG.MAX_TEXT_LEN) continue;
+            var raw = s;
             s = norm(s);
             if (s === "") continue;
             var u = s.toUpperCase(), e1, es;
@@ -479,7 +507,12 @@
                 continue;
             }
             if (CFG.DO_CEILING) {
-                if (anyMatch(CFG.CEILING_PATTERNS, s)) { ceilHits.push(tf); nCeil1++; continue; }
+                if (anyMatch(CFG.CEILING_PATTERNS, s)) {
+                    ceilHits.push(tf);
+                    nCeil1++;
+                    renameCeilingFrame(tf, raw);          // 20' CLG. -> 20' CEILING   (20' CEILING. is only moved)
+                    continue;
+                }
                 if (CFG.CEILING_WORD.test(s)) { words.push(boxOf(tf, s, u)); continue; }
                 if (CFG.CEILING_HEIGHT.test(s)) { heights.push(boxOf(tf, s, u)); continue; }
             }
@@ -522,6 +555,10 @@
                 if (!CFG.DRY_RUN) {
                     try {
                         var joinedCeil = norm(hBox.s + " " + wBox.s);
+                        if (CFG.REPLACE_CLG) {
+                            var fixedCeil = fixCeilingAbbr(joinedCeil);
+                            if (fixedCeil !== joinedCeil) { joinedCeil = fixedCeil; repState.count++; }
+                        }
                         hBox.tf.contents = joinedCeil;
                         joinState.count++;
                         log.push(hBox.s + " + " + wBox.s + " -> " + joinedCeil + " [1-line Ceiling]");
@@ -536,10 +573,14 @@
                 }
             } else {
                 ceilHits.push(wBox.tf);
+                renameCeilingFrame(wBox.tf, null);
             }
         }
         for (k2 = 0; k2 < words.length; k2++) {
-            if (!words[k2].used) ceilHits.push(words[k2].tf);
+            if (!words[k2].used) {
+                ceilHits.push(words[k2].tf);
+                renameCeilingFrame(words[k2].tf, null);        // lone "CLG." -> "CEILING"
+            }
         }
         for (k2 = 0; k2 < heights.length; k2++) {
             if (!heights[k2].used) unpairedHeights++;
