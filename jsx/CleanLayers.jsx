@@ -7,6 +7,13 @@ function extractNumbersFromMainLayers() {
     }
 
     var doc = app.activeDocument;
+
+    // Ensure the document has been saved to disk and has a .svg extension
+    if (!doc.fullName || !/\.svg$/i.test(doc.name)) {
+        alert("This script only runs on saved .svg files.");
+        return;
+    }
+
     var layers = doc.layers;
     var modifiedCount = 0;
 
