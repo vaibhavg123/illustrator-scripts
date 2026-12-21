@@ -7,69 +7,142 @@
     }
 
     var doc = app.activeDocument;
-    var textFrames = doc.textFrames;
 
-    if (textFrames.length === 0) {
-        alert("No text objects found in the active document.");
-        return;
+    // Cache layer usability so we avoid repeated DOM lookups
+    var layerCache = {};
+    function isLayerUsable(layer) {
+        var key = layer.name + "_" + layer.typename;
+        if (layerCache.hasOwnProperty(key)) {
+            return layerCache[key];
+        }
+        var usable = (layer.visible && !layer.locked);
+        layerCache[key] = usable;
+        return usable;
     }
 
-    // Create loading / progress window
-    var win = new Window("palette", "Processing Text Frames", undefined, { closeButton: false });
+    function hasTextInsideGroup(groupItem) {
+        if (groupItem.textFrames && groupItem.textFrames.length > 0) {
+            return true;
+        }
+        for (var g = 0; g < groupItem.groupItems.length; g++) {
+            if (hasTextInsideGroup(groupItem.groupItems[g])) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    var win = new Window("palette", "Ungrouping & Renaming Texts", undefined, { closeButton: false });
     win.orientation = "column";
     win.alignChildren = ["fill", "top"];
-    win.preferredSize.width = 320;
+    win.preferredSize.width = 340;
 
-    var statusText = win.add("statictext", undefined, "Preparing...");
-    var progressBar = win.add("progressbar", undefined, 0, textFrames.length);
+    var statusText = win.add("statictext", undefined, "Scanning groups...");
+    var progressBar = win.add("progressbar", undefined, 0, 100);
     progressBar.preferredSize.height = 18;
 
     win.center();
     win.show();
-    app.redraw();
 
-    // Clear current selection
     doc.selection = null;
 
-    var selectedCount = 0;
-    var renamedCount = 0;
-    var skippedEmptyCount = 0;
+    var ungroupedCount = 0;
+    var pass = 0;
 
-    for (var i = 0; i < textFrames.length; i++) {
-        var tf = textFrames[i];
-        var layer = tf.layer;
+    // Repeatedly ungroup any unlocked/visible group that contains text frames
+    while (true) {
+        pass++;
+        var groups = doc.groupItems;
+        var foundUngroupable = false;
+        var totalGroups = groups.length;
 
-        progressBar.value = i + 1;
-        statusText.text = "Checking text " + (i + 1) + " of " + textFrames.length + "...";
+        progressBar.maxvalue = Math.max(totalGroups, 1);
+        progressBar.value = 0;
+        statusText.text = "Ungroup pass " + pass + " (" + totalGroups + " groups)...";
         win.update();
 
-        // Skip hidden/locked layers or locked/hidden items
-        if (!layer.visible || layer.locked || tf.locked || tf.hidden) {
+        // Loop backward when modifying item collections
+        for (var i = totalGroups - 1; i >= 0; i--) {
+            if (i % 25 === 0 || i === totalGroups - 1) {
+                progressBar.value = totalGroups - i;
+                statusText.text = "Ungroup pass " + pass + ": checking group " + (totalGroups - i) + " of " + totalGroups;
+                win.update();
+            }
+
+            var grp = groups[i];
+            if (grp.locked || grp.hidden || !isLayerUsable(grp.layer)) {
+                continue;
+            }
+
+            if (hasTextInsideGroup(grp)) {
+                var parent = grp.parent;
+                var items = grp.pageItems;
+                for (var j = items.length - 1; j >= 0; j--) {
+                    items[j].move(grp, ElementPlacement.PLACEAFTER);
+                }
+                grp.remove();
+                ungroupedCount++;
+                foundUngroupable = true;
+            }
+        }
+
+        if (!foundUngroupable) {
+            break;
+        }
+    }
+
+    // Now process all text frames after ungrouping is complete
+    var textFrames = doc.textFrames;
+    var totalTexts = textFrames.length;
+
+    progressBar.maxvalue = Math.max(totalTexts, 1);
+    progressBar.value = 0;
+    statusText.text = "Renaming " + totalTexts + " text frames...";
+    win.update();
+
+    var selectedItems = [];
+    var renamedCount = 0;
+    var skippedEmptyCount = 0;
+    var skippedLockedOrHiddenCount = 0;
+    var updateInterval = 50;
+
+    for (var k = 0; k < totalTexts; k++) {
+        if (k % updateInterval === 0 || k === totalTexts - 1) {
+            progressBar.value = k + 1;
+            statusText.text = "Renaming text " + (k + 1) + " of " + totalTexts + "...";
+            win.update();
+        }
+
+        var tf = textFrames[k];
+        if (tf.locked || tf.hidden || !isLayerUsable(tf.layer)) {
+            skippedLockedOrHiddenCount++;
             continue;
         }
 
-        // Ignore empty text frames (no characters or only whitespace/newlines)
         var rawContents = tf.contents || "";
-        var trimmedContents = rawContents.replace(/^\s+|\s+$/g, "");
-        if (trimmedContents.length === 0) {
+        if (rawContents.replace(/^\s+|\s+$/g, "").length === 0) {
             skippedEmptyCount++;
             continue;
         }
 
-        tf.selected = true;
-        selectedCount++;
-
         tf.name = "Text_1";
+        selectedItems.push(tf);
         renamedCount++;
+    }
+
+    if (selectedItems.length > 0) {
+        doc.selection = selectedItems;
     }
 
     win.close();
     app.redraw();
 
     alert(
-        "Done!\n" +
-        "Selected: " + selectedCount + "\n" +
+        "Completed!\n" +
+        "Groups ungrouped: " + ungroupedCount + "\n" +
         "Renamed to 'Text_1': " + renamedCount + "\n" +
-        "Ignored (empty): " + skippedEmptyCount
+        "Selected: " + selectedItems.length + "\n" +
+        "Ignored (empty): " + skippedEmptyCount + "\n" +
+        "Skipped (locked/hidden): " + skippedLockedOrHiddenCount
     );
 })();
