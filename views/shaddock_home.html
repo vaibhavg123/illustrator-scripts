@@ -56,6 +56,15 @@
             <textarea id="loLibRooms" rows="9" spellcheck="false" autocomplete="off" wrap="off" title="Room Names library: one entry per line"
                 style="width:100%; box-sizing:border-box; margin-top:3px; padding:5px 7px; font-size:10px; line-height:1.4; font-family:Consolas, Menlo, monospace; resize:vertical; white-space:pre; overflow:auto; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;"></textarea>
 
+            <!-- Secondary Room Names library -->
+            <div style="display:flex; align-items:center; justify-content:space-between; margin-top:8px;">
+                <label for="loLibRooms2" style="font-size:11px; color:#cbd5e1;">Secondary Room Names library</label>
+                <span id="loLibRooms2Count" style="font-size:10px; color:#9fb0c3;">0 entries</span>
+            </div>
+            <textarea id="loLibRooms2" rows="5" spellcheck="false" autocomplete="off" wrap="off" title="Secondary Room Names library: one entry per line"
+                placeholder="Secondary names, one per line (same format).&#10;They are treated as room names but sorted to their own layer (Room Names 2) with their own text standards."
+                style="width:100%; box-sizing:border-box; margin-top:3px; padding:5px 7px; font-size:10px; line-height:1.4; font-family:Consolas, Menlo, monospace; resize:vertical; white-space:pre; overflow:auto; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;"></textarea>
+
             <!-- Small library -->
             <div style="display:flex; align-items:center; justify-content:space-between; margin-top:8px;">
                 <label for="loLibSmall" style="font-size:11px; color:#cbd5e1;">Small library</label>
@@ -65,7 +74,7 @@
                 style="width:100%; box-sizing:border-box; margin-top:3px; padding:5px 7px; font-size:10px; line-height:1.4; font-family:Consolas, Menlo, monospace; resize:vertical; white-space:pre; overflow:auto; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;"></textarea>
 
             <div style="display:flex; gap:6px; margin-top:6px;">
-                <button type="button" id="loLibReset" class="tool-btn secondary" style="padding:4px 10px; font-size:10px;">Reset both to defaults</button>
+                <button type="button" id="loLibReset" class="tool-btn secondary" style="padding:4px 10px; font-size:10px;">Reset all to defaults</button>
             </div>
 
             <div class="action-btn-row" style="display:flex; flex-direction:column; align-items:flex-start; gap:8px; margin-top:10px;">
@@ -100,6 +109,19 @@
                 <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
                     <select id="loFontRooms" title="Font Family" style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;"><option value="Arial" style="background:#1e293b; color:#f1f5f9;">Arial</option><option value="Garamond" style="background:#1e293b; color:#f1f5f9;" selected>Garamond</option><option value="Century Gothic" style="background:#1e293b; color:#f1f5f9;">Century Gothic</option></select>
                     <select id="loStyleRooms" title="Font Style" style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;"><option value="Regular" style="background:#1e293b; color:#f1f5f9;" selected>Regular</option><option value="Bold" style="background:#1e293b; color:#f1f5f9;">Bold</option><option value="Italic" style="background:#1e293b; color:#f1f5f9;">Italic</option><option value="Narrow" style="background:#1e293b; color:#f1f5f9;">Narrow</option></select>
+                </div>
+            </div>
+
+            <!-- Room Names 2 (secondary) -->
+            <div style="display:flex; flex-direction:column; gap:5px; padding-bottom:8px; border-bottom:1px solid rgba(255,255,255,0.08);">
+                <div style="display:grid; grid-template-columns:1fr 64px; gap:6px; align-items:center;">
+                    <label for="loSizeRooms2" style="font-size:11px; color:#cbd5e1;">Room Names 2 (secondary)</label>
+                    <input id="loSizeRooms2" type="text" inputmode="decimal" value="10" autocomplete="off" title="Size (pt)"
+                        style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;" />
+                </div>
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
+                    <select id="loFontRooms2" title="Font Family" style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;"><option value="Arial" style="background:#1e293b; color:#f1f5f9;">Arial</option><option value="Garamond" style="background:#1e293b; color:#f1f5f9;" selected>Garamond</option><option value="Century Gothic" style="background:#1e293b; color:#f1f5f9;">Century Gothic</option></select>
+                    <select id="loStyleRooms2" title="Font Style" style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;"><option value="Regular" style="background:#1e293b; color:#f1f5f9;" selected>Regular</option><option value="Bold" style="background:#1e293b; color:#f1f5f9;">Bold</option><option value="Italic" style="background:#1e293b; color:#f1f5f9;">Italic</option><option value="Narrow" style="background:#1e293b; color:#f1f5f9;">Narrow</option></select>
                 </div>
             </div>
 
@@ -142,6 +164,63 @@
                 </div>
             </div>
 
+            <!-- Character properties -->
+            <div style="display:flex; flex-direction:column; gap:7px; margin-top:2px; padding-top:10px; border-top:1px solid rgba(255,255,255,0.12);">
+                <h4 style="margin:0;">Character Properties</h4>
+                <div style="font-size:10px; color:#9fb0c3; line-height:1.45;">Per layer: leading (pt, empty = unchanged) and underline (checked = on, unchecked = off). Applied together with the standards above.</div>
+                <div style="display:grid; grid-template-columns:1fr 64px 82px; gap:6px; align-items:center;">
+                    <label for="loLeadRooms" style="font-size:11px; color:#cbd5e1;">Room Names</label>
+                    <input id="loLeadRooms" type="text" inputmode="decimal" value="" placeholder="auto" autocomplete="off" title="Leading (pt) - empty = leave unchanged"
+                        style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;" />
+                    <label style="display:flex; align-items:center; gap:5px; font-size:11px; color:#cbd5e1; cursor:pointer;">
+                        <input id="loUlRooms" type="checkbox" title="Underline on/off" style="margin:0;" /> Underline
+                    </label>
+                </div>
+                <div style="display:grid; grid-template-columns:1fr 64px 82px; gap:6px; align-items:center;">
+                    <label for="loLeadRooms2" style="font-size:11px; color:#cbd5e1;">Room Names 2</label>
+                    <input id="loLeadRooms2" type="text" inputmode="decimal" value="" placeholder="auto" autocomplete="off" title="Leading (pt) - empty = leave unchanged"
+                        style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;" />
+                    <label style="display:flex; align-items:center; gap:5px; font-size:11px; color:#cbd5e1; cursor:pointer;">
+                        <input id="loUlRooms2" type="checkbox" title="Underline on/off" style="margin:0;" /> Underline
+                    </label>
+                </div>
+                <div style="display:grid; grid-template-columns:1fr 64px 82px; gap:6px; align-items:center;">
+                    <label for="loLeadDims" style="font-size:11px; color:#cbd5e1;">Dimensions</label>
+                    <input id="loLeadDims" type="text" inputmode="decimal" value="" placeholder="auto" autocomplete="off" title="Leading (pt) - empty = leave unchanged"
+                        style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;" />
+                    <label style="display:flex; align-items:center; gap:5px; font-size:11px; color:#cbd5e1; cursor:pointer;">
+                        <input id="loUlDims" type="checkbox" title="Underline on/off" style="margin:0;" /> Underline
+                    </label>
+                </div>
+                <div style="display:grid; grid-template-columns:1fr 64px 82px; gap:6px; align-items:center;">
+                    <label for="loLeadCeiling" style="font-size:11px; color:#cbd5e1;">Ceiling Height</label>
+                    <input id="loLeadCeiling" type="text" inputmode="decimal" value="" placeholder="auto" autocomplete="off" title="Leading (pt) - empty = leave unchanged"
+                        style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;" />
+                    <label style="display:flex; align-items:center; gap:5px; font-size:11px; color:#cbd5e1; cursor:pointer;">
+                        <input id="loUlCeiling" type="checkbox" title="Underline on/off" style="margin:0;" /> Underline
+                    </label>
+                </div>
+                <div style="display:grid; grid-template-columns:1fr 64px 82px; gap:6px; align-items:center;">
+                    <label for="loLeadSmall" style="font-size:11px; color:#cbd5e1;">Small</label>
+                    <input id="loLeadSmall" type="text" inputmode="decimal" value="" placeholder="auto" autocomplete="off" title="Leading (pt) - empty = leave unchanged"
+                        style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;" />
+                    <label style="display:flex; align-items:center; gap:5px; font-size:11px; color:#cbd5e1; cursor:pointer;">
+                        <input id="loUlSmall" type="checkbox" title="Underline on/off" style="margin:0;" /> Underline
+                    </label>
+                </div>
+                <div style="margin-top:2px; padding-top:8px; border-top:1px solid rgba(255,255,255,0.08); font-size:10px; color:#9fb0c3;">Common - all texts</div>
+                <div style="display:grid; grid-template-columns:1fr 64px; gap:6px; align-items:center;">
+                    <label for="loHScale" style="font-size:11px; color:#cbd5e1;">Horizontal Scale (%)</label>
+                    <input id="loHScale" type="text" inputmode="decimal" value="100" autocomplete="off" title="Horizontal scale %"
+                        style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;" />
+                </div>
+                <div style="display:grid; grid-template-columns:1fr 64px; gap:6px; align-items:center;">
+                    <label for="loVScale" style="font-size:11px; color:#cbd5e1;">Vertical Scale (%)</label>
+                    <input id="loVScale" type="text" inputmode="decimal" value="100" autocomplete="off" title="Vertical scale %"
+                        style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;" />
+                </div>
+            </div>
+
             <div class="action-btn-row" style="display:flex; flex-direction:column; align-items:flex-start; gap:8px; margin-top:6px;">
                 <button type="button" class="tool-btn secondary" data-jsx="jsx/apply_standards.jsx">Apply Standards</button>
 
@@ -158,7 +237,7 @@
             <!-- Vertical Align Selection -->
             <div style="margin-top:8px; padding-top:10px; border-top:1px solid rgba(255,255,255,0.12);">
                 <h4 style="margin:0;">Auto Vertical Align (Room Names sets)</h4>
-                <p style="margin:6px 0 0; font-size:10px; color:#9fb0c3;">Finds the nearest Dimensions and Ceiling Height text for each Room Name and stacks them. Skipped if there is no Room Names layer.</p>
+                <p style="margin:6px 0 0; font-size:10px; color:#9fb0c3;">Finds the nearest Dimensions and Ceiling Height text for each Room Name (Room Names and Room Names 2 are both treated as room names) and stacks them. Skipped if there is no room names layer.</p>
 
                 <div style="display:flex; align-items:center; gap:8px; margin-top:8px;">
                     <label for="loAlignSpacing" style="flex:1; font-size:11px; color:#cbd5e1;">Vertical Spacing (pt)</label>
@@ -260,61 +339,31 @@
         "Bed 2 = Bedroom 2",
         "Bed 3 = Bedroom 3",
         "Bed 4 = Bedroom 4",
-        "Bed 5 = Bedroom 5",
-        "Bed 6 = Bedroom 6",
         "Bedroom 2",
         "Bedroom 3",
         "Bedroom 4",
-        "Bedroom 5",
-        "Bedroom 5",
-        "B 2 = Bath 2",
-        "B 3 = Bath 3",
-        "B 4 = Bath 4",
-        "B 5 = Bath 5",
-        "B 6 = Bath 6",
         "Bath 2",
         "Bath 3",
         "Bath 4",
-        "Bath 5",
-        "Bath 6",
-        "Bath 7",
         "His Closet",
         "Hers Closet",
-        "His",
-        "Her",
-        "Utility",
+        "Utility = Laundry",
         "Casual Dining",
-        "Dining",
         "Kitchen",
         "Pantry",
         "Media",
-        "Entry",
-        "Jr Master",
-        "Covered Porch",
-        "Porte Cochere",
-        "Guest Suite",
-        "M Bath",
-        "M Bed",
-        "One Car Garage",
-        "Two Car Garage",
-        "1 Car Garage = One Car Garage",
-        "2 Car Garage = Two Car Garage",
+        "1 Car Garage",
+        "2 Car Garage",
         "Study",
         "Cov. Entry",
         "Cov. Patio",
         "Pwdr",
         "Foyer",
-        "Closet",
-        "Attic",
-        "Game Room",
-        "pdr",
-        "2 Story",
         "Laundry",
         "Family Room",
         "Family Center",
         "Master Bath",
-        "Master Bedroom",
-        "WIC = W.I.C."
+        "Master Bedroom"
     ];
     var DEFAULT_SMALL_LIB = [
         "OPT. SLIDING DOORS",
@@ -328,6 +377,7 @@
         "OPT. FIREPLACE = OPT. FIREPLACE"
     ];
     var LIB_STORE_ROOMS = "vgTools.textLib.rooms.v1";
+    var LIB_STORE_ROOMS2 = "vgTools.textLib.rooms2.v1";
     var LIB_STORE_SMALL = "vgTools.textLib.small.v1";
 
     function bindTabs(container) {
@@ -403,7 +453,8 @@
 
     function bindStandardsInputs(container) {
         var root = container || document;
-        var sizeIds = ["loSizeRooms", "loSizeDims", "loSizeCeiling", "loSizeSmall", "loAlignRadius"];
+        var sizeIds = ["loSizeRooms", "loSizeRooms2", "loSizeDims", "loSizeCeiling", "loSizeSmall", "loAlignRadius",
+            "loLeadRooms", "loLeadRooms2", "loLeadDims", "loLeadCeiling", "loLeadSmall", "loHScale", "loVScale"];
         for (var i = 0; i < sizeIds.length; i++) {
             var inp = root.querySelector("#" + sizeIds[i]);
             if (!inp || inp.dataset.numBound === "true") continue;
@@ -445,33 +496,41 @@
     function bindLibraries(container) {
         var root = container || document;
         var rooms = root.querySelector("#loLibRooms");
+        var rooms2 = root.querySelector("#loLibRooms2");
         var small = root.querySelector("#loLibSmall");
         if (!rooms || !small || rooms.dataset.libBound === "true") return;
         rooms.dataset.libBound = "true";
 
         var roomsCount = root.querySelector("#loLibRoomsCount");
+        var rooms2Count = root.querySelector("#loLibRooms2Count");
         var smallCount = root.querySelector("#loLibSmallCount");
         var resetBtn = root.querySelector("#loLibReset");
 
         function refreshCounts() {
             var a = countLibEntries(rooms.value), b = countLibEntries(small.value);
+            var c = rooms2 ? countLibEntries(rooms2.value) : 0;
+            if (rooms2Count) rooms2Count.textContent = c + (c === 1 ? " entry" : " entries");
             if (roomsCount) roomsCount.textContent = a + (a === 1 ? " entry" : " entries");
             if (smallCount) smallCount.textContent = b + (b === 1 ? " entry" : " entries");
         }
 
         var savedRooms = storeGet(LIB_STORE_ROOMS);
         var savedSmall = storeGet(LIB_STORE_SMALL);
+        var savedRooms2 = storeGet(LIB_STORE_ROOMS2);
+        if (rooms2) rooms2.value = (savedRooms2 !== null && savedRooms2 !== undefined) ? savedRooms2 : "";
         rooms.value = (savedRooms !== null && savedRooms !== undefined) ? savedRooms : DEFAULT_ROOMS_LIB.join("\n");
         small.value = (savedSmall !== null && savedSmall !== undefined) ? savedSmall : DEFAULT_SMALL_LIB.join("\n");
         refreshCounts();
 
         rooms.addEventListener("input", function () { storeSet(LIB_STORE_ROOMS, rooms.value); refreshCounts(); });
         small.addEventListener("input", function () { storeSet(LIB_STORE_SMALL, small.value); refreshCounts(); });
+        if (rooms2) rooms2.addEventListener("input", function () { storeSet(LIB_STORE_ROOMS2, rooms2.value); refreshCounts(); });
 
         if (resetBtn) {
             resetBtn.addEventListener("click", function () {
                 rooms.value = DEFAULT_ROOMS_LIB.join("\n");
                 small.value = DEFAULT_SMALL_LIB.join("\n");
+                if (rooms2) { rooms2.value = ""; storeSet(LIB_STORE_ROOMS2, ""); }
                 storeSet(LIB_STORE_ROOMS, rooms.value);
                 storeSet(LIB_STORE_SMALL, small.value);
                 refreshCounts();
@@ -485,8 +544,10 @@
         var scope = root || document;
         var rooms = scope.querySelector("#loLibRooms");
         var small = scope.querySelector("#loLibSmall");
+        var rooms2 = scope.querySelector("#loLibRooms2");
         return {
             rooms: rooms ? String(rooms.value || "") : "",
+            rooms2: rooms2 ? String(rooms2.value || "") : "",
             small: small ? String(small.value || "") : ""
         };
     }
@@ -497,6 +558,17 @@
             var n = el ? parseFloat(sanitizeNumberInput(el.value)) : NaN;
             return (isFinite(n) && n > 0) ? n : fallback;
         }
+        function readOptNum(id) {                       // empty box -> null (= leave unchanged)
+            var el = root.querySelector("#" + id);
+            var raw = el ? sanitizeNumberInput(el.value) : "";
+            if (raw === "") return null;
+            var n = parseFloat(raw);
+            return (isFinite(n) && n > 0) ? n : null;
+        }
+        function readChecked(id) {
+            var el = root.querySelector("#" + id);
+            return !!(el && el.checked);
+        }
         function readFont(id, fallback) {
             var el = root.querySelector("#" + id);
             var v = el ? String(el.value || "").trim() : "";
@@ -504,41 +576,64 @@
         }
 
         var sp = getVerticalSpacingValue(root, 0);
+        var ROOM_LAYERS = ["Room Names", "Room Names 2"];      // both are "room names" for Align Vertical
 
         return {
             verticalSpacingPt: sp.value,
             nearbyRadiusPt: readSize("loAlignRadius", 60),
+            roomLayerNames: ROOM_LAYERS,
+            common: {
+                horizontalScale: readSize("loHScale", 100),
+                verticalScale: readSize("loVScale", 100)
+            },
             spacingPt: sp.value,
             spacingSource: sp.source,
             align: {
                 spacingPt: sp.value,
                 verticalSpacingPt: sp.value,
-                spacingSource: sp.source
+                spacingSource: sp.source,
+                roomLayerNames: ROOM_LAYERS
             },
             standards: {
                 rooms: {
                     layerName: "Room Names",
                     sizePt: readSize("loSizeRooms", 10),
                     fontName: readFont("loFontRooms", "Garamond"),
-                    fontStyle: readFont("loStyleRooms", "Regular")
+                    fontStyle: readFont("loStyleRooms", "Regular"),
+                    leadingPt: readOptNum("loLeadRooms"),
+                    underline: readChecked("loUlRooms")
+                },
+                rooms2: {
+                    layerName: "Room Names 2",
+                    sizePt: readSize("loSizeRooms2", 10),
+                    fontName: readFont("loFontRooms2", "Garamond"),
+                    fontStyle: readFont("loStyleRooms2", "Regular"),
+                    leadingPt: readOptNum("loLeadRooms2"),
+                    underline: readChecked("loUlRooms2")
                 },
                 dimensions: {
                     layerName: "Dimensions",
                     sizePt: readSize("loSizeDims", 8),
                     fontName: readFont("loFontDims", "Garamond"),
-                    fontStyle: readFont("loStyleDims", "Regular")
+                    fontStyle: readFont("loStyleDims", "Regular"),
+                    leadingPt: readOptNum("loLeadDims"),
+                    underline: readChecked("loUlDims")
                 },
                 ceiling: {
                     layerName: "Ceiling Height",
                     sizePt: readSize("loSizeCeiling", 6),
                     fontName: readFont("loFontCeiling", "Garamond"),
-                    fontStyle: readFont("loStyleCeiling", "Regular")
+                    fontStyle: readFont("loStyleCeiling", "Regular"),
+                    leadingPt: readOptNum("loLeadCeiling"),
+                    underline: readChecked("loUlCeiling")
                 },
                 small: {
                     layerName: "Small",
                     sizePt: readSize("loSizeSmall", 5),
                     fontName: readFont("loFontSmall", "Garamond"),
-                    fontStyle: readFont("loStyleSmall", "Regular")
+                    fontStyle: readFont("loStyleSmall", "Regular"),
+                    leadingPt: readOptNum("loLeadSmall"),
+                    underline: readChecked("loUlSmall")
                 }
             }
         };
