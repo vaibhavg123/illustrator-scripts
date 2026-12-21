@@ -8,7 +8,6 @@
 
     var doc = app.activeDocument;
 
-    // Cache layer usability so we avoid repeated DOM lookups
     var layerCache = {};
     function isLayerUsable(layer) {
         var key = layer.name + "_" + layer.typename;
@@ -20,7 +19,11 @@
         return usable;
     }
 
+    // Returns true only if this group contains at least one TextFrame (directly or in nested groups)
     function hasTextInsideGroup(groupItem) {
+        if (!groupItem || groupItem.typename !== "GroupItem") {
+            return false;
+        }
         if (groupItem.textFrames && groupItem.textFrames.length > 0) {
             return true;
         }
@@ -32,12 +35,26 @@
         return false;
     }
 
-    var win = new Window("palette", "Ungrouping & Renaming Texts", undefined, { closeButton: false });
+    // Move only TextFrame items out of the group so non-text graphics stay grouped
+    function extractTextFramesFromGroup(groupItem) {
+        var moved = false;
+        var tfs = groupItem.textFrames;
+        for (var j = tfs.length - 1; j >= 0; j--) {
+            var tf = tfs[j];
+            if (tf && tf.typename === "TextFrame" && !tf.locked && !tf.hidden) {
+                tf.move(groupItem, ElementPlacement.PLACEAFTER);
+                moved = true;
+            }
+        }
+        return moved;
+    }
+
+    var win = new Window("palette", "Processing Text Frames Only", undefined, { closeButton: false });
     win.orientation = "column";
     win.alignChildren = ["fill", "top"];
     win.preferredSize.width = 340;
 
-    var statusText = win.add("statictext", undefined, "Scanning groups...");
+    var statusText = win.add("statictext", undefined, "Scanning groups with text...");
     var progressBar = win.add("progressbar", undefined, 0, 100);
     progressBar.preferredSize.height = 18;
 
@@ -46,52 +63,66 @@
 
     doc.selection = null;
 
-    var ungroupedCount = 0;
+    var extractedCount = 0;
+    var removedEmptyGroupsCount = 0;
     var pass = 0;
 
-    // Repeatedly ungroup any unlocked/visible group that contains text frames
+    // Repeatedly unpack text frames from unlocked/visible groups containing text
     while (true) {
         pass++;
         var groups = doc.groupItems;
-        var foundUngroupable = false;
+        var foundActivity = false;
         var totalGroups = groups.length;
 
         progressBar.maxvalue = Math.max(totalGroups, 1);
         progressBar.value = 0;
-        statusText.text = "Ungroup pass " + pass + " (" + totalGroups + " groups)...";
+        statusText.text = "Text-group pass " + pass + " (" + totalGroups + " groups)...";
         win.update();
 
-        // Loop backward when modifying item collections
         for (var i = totalGroups - 1; i >= 0; i--) {
             if (i % 25 === 0 || i === totalGroups - 1) {
                 progressBar.value = totalGroups - i;
-                statusText.text = "Ungroup pass " + pass + ": checking group " + (totalGroups - i) + " of " + totalGroups;
+                statusText.text = "Text-group pass " + pass + ": " + (totalGroups - i) + " of " + totalGroups;
                 win.update();
             }
 
             var grp = groups[i];
-            if (grp.locked || grp.hidden || !isLayerUsable(grp.layer)) {
+            if (!grp || grp.typename !== "GroupItem" || grp.locked || grp.hidden || !isLayerUsable(grp.layer)) {
                 continue;
             }
 
             if (hasTextInsideGroup(grp)) {
-                var parent = grp.parent;
-                var items = grp.pageItems;
-                for (var j = items.length - 1; j >= 0; j--) {
-                    items[j].move(grp, ElementPlacement.PLACEAFTER);
+                // First handle nested groups inside this group
+                for (var sub = grp.groupItems.length - 1; sub >= 0; sub--) {
+                    var subGrp = grp.groupItems[sub];
+                    if (subGrp && !subGrp.locked && !subGrp.hidden && hasTextInsideGroup(subGrp)) {
+                        if (extractTextFramesFromGroup(subGrp)) {
+                            extractedCount++;
+                            foundActivity = true;
+                        }
+                    }
                 }
-                grp.remove();
-                ungroupedCount++;
-                foundUngroupable = true;
+
+                if (extractTextFramesFromGroup(grp)) {
+                    extractedCount++;
+                    foundActivity = true;
+                }
+
+                // If nothing remains inside the group, remove the empty group wrapper
+                if (grp.pageItems.length === 0) {
+                    grp.remove();
+                    removedEmptyGroupsCount++;
+                    foundActivity = true;
+                }
             }
         }
 
-        if (!foundUngroupable) {
+        if (!foundActivity) {
             break;
         }
     }
 
-    // Now process all text frames after ungrouping is complete
+    // Rename and select ONLY TextFrame objects
     var textFrames = doc.textFrames;
     var totalTexts = textFrames.length;
 
@@ -114,6 +145,10 @@
         }
 
         var tf = textFrames[k];
+        if (!tf || tf.typename !== "TextFrame") {
+            continue;
+        }
+
         if (tf.locked || tf.hidden || !isLayerUsable(tf.layer)) {
             skippedLockedOrHiddenCount++;
             continue;
@@ -139,10 +174,11 @@
 
     alert(
         "Completed!\n" +
-        "Groups ungrouped: " + ungroupedCount + "\n" +
+        "Text groups unpacked: " + extractedCount + "\n" +
+        "Empty groups removed: " + removedEmptyGroupsCount + "\n" +
         "Renamed to 'Text_1': " + renamedCount + "\n" +
-        "Selected: " + selectedItems.length + "\n" +
-        "Ignored (empty): " + skippedEmptyCount + "\n" +
+        "Selected (texts only): " + selectedItems.length + "\n" +
+        "Ignored (empty text): " + skippedEmptyCount + "\n" +
         "Skipped (locked/hidden): " + skippedLockedOrHiddenCount
     );
 })();
