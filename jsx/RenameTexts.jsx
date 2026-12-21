@@ -14,27 +14,62 @@
         return;
     }
 
+    // Create loading / progress window
+    var win = new Window("palette", "Processing Text Frames", undefined, { closeButton: false });
+    win.orientation = "column";
+    win.alignChildren = ["fill", "top"];
+    win.preferredSize.width = 320;
+
+    var statusText = win.add("statictext", undefined, "Preparing...");
+    var progressBar = win.add("progressbar", undefined, 0, textFrames.length);
+    progressBar.preferredSize.height = 18;
+
+    win.center();
+    win.show();
+    app.redraw();
+
     // Clear current selection
     doc.selection = null;
 
     var selectedCount = 0;
     var renamedCount = 0;
+    var skippedEmptyCount = 0;
 
     for (var i = 0; i < textFrames.length; i++) {
         var tf = textFrames[i];
         var layer = tf.layer;
 
-        // Skip text on hidden or locked layers, or locked/hidden individual items
-        if (layer.visible && !layer.locked && !tf.locked && !tf.hidden) {
-            tf.selected = true;
-            selectedCount++;
+        progressBar.value = i + 1;
+        statusText.text = "Checking text " + (i + 1) + " of " + textFrames.length + "...";
+        win.update();
 
-            // Rename every matching text object to "Text_1"
-            tf.name = "Text_1";
-            renamedCount++;
+        // Skip hidden/locked layers or locked/hidden items
+        if (!layer.visible || layer.locked || tf.locked || tf.hidden) {
+            continue;
         }
+
+        // Ignore empty text frames (no characters or only whitespace/newlines)
+        var rawContents = tf.contents || "";
+        var trimmedContents = rawContents.replace(/^\s+|\s+$/g, "");
+        if (trimmedContents.length === 0) {
+            skippedEmptyCount++;
+            continue;
+        }
+
+        tf.selected = true;
+        selectedCount++;
+
+        tf.name = "Text_1";
+        renamedCount++;
     }
 
+    win.close();
     app.redraw();
-    alert("Selected: " + selectedCount + " text frame(s)\nRenamed to 'Text_1': " + renamedCount);
+
+    alert(
+        "Done!\n" +
+        "Selected: " + selectedCount + "\n" +
+        "Renamed to 'Text_1': " + renamedCount + "\n" +
+        "Ignored (empty): " + skippedEmptyCount
+    );
 })();
