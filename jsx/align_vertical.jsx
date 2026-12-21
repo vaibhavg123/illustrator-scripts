@@ -5,7 +5,9 @@
     var DEFAULT_RADIUS = 60;     // pt, max gap between a room name and its nearby texts
     var MAX_LOG_SETS = 40;
 
-    var ROOM_LAYER = "Room Names";
+    // Room names = primary + secondary room layers. The panel sends the list as payload.roomLayerNames;
+    // this default is used when the script runs without it.
+    var ROOM_LAYERS_DEFAULT = ["Room Names", "Room Names 2"];
     var DIM_LAYER = "Dimensions";
     var CEIL_LAYER = "Ceiling Height";
 
@@ -118,6 +120,34 @@
         return { value: def, source: "Default (" + def + "pt)" };
     }
 
+    // Names of the layers that count as room names (primary + secondary), from the panel payload.
+    function hasName(list, nm) {
+        var t = normName(nm);
+        for (var i = 0; i < list.length; i++) {
+            if (normName(list[i]) === t) return true;
+        }
+        return false;
+    }
+
+    function getRoomLayerNames() {
+        var found = [];
+        var objs = getPayloadObjects();
+        for (var o = 0; o < objs.length && found.length === 0; o++) {
+            var arr = objs[o].roomLayerNames;
+            if ((!arr || !arr.length) && objs[o].align && typeof objs[o].align === "object") {
+                arr = objs[o].align.roomLayerNames;
+            }
+            if (arr && arr.length) {
+                for (var i = 0; i < arr.length; i++) {
+                    var nm = trimStr(arr[i]);
+                    if (nm && !hasName(found, nm)) found.push(nm);
+                }
+            }
+        }
+        if (found.length === 0) return ROOM_LAYERS_DEFAULT.slice(0);
+        return found;
+    }
+
     // ---------- layers ----------
     function findLayers(layers, name, out) {
         var target = normName(name);
@@ -128,6 +158,28 @@
             }
         }
         return out;
+    }
+
+    // All layers matching any of the names. A layer that sits inside another matched layer is dropped,
+    // because collecting the outer layer already walks its sublayers (no item is counted twice).
+    function findRoomLayers(layers, names) {
+        var all = [], n, i, j;
+        for (n = 0; n < names.length; n++) findLayers(layers, names[n], all);
+
+        var keep = [];
+        for (i = 0; i < all.length; i++) {
+            var inside = false;
+            var p = null;
+            try { p = all[i].parent; } catch (eP) {}
+            while (p && p.typename === "Layer" && !inside) {
+                for (j = 0; j < all.length; j++) {
+                    if (j !== i && normName(all[j].name) === normName(p.name)) { inside = true; break; }
+                }
+                try { p = p.parent; } catch (eP2) { p = null; }
+            }
+            if (!inside) keep.push(all[i]);
+        }
+        return keep;
     }
 
     var LSTATE = [];
@@ -247,9 +299,11 @@
         var spacing = spInfo.value;
         var radius = rdInfo.value;
 
-        var roomLayers = findLayers(doc.layers, ROOM_LAYER, []);
+        var roomNames = getRoomLayerNames();
+        var roomLayers = findRoomLayers(doc.layers, roomNames);
+        var roomNamesLabel = "\"" + roomNames.join("\", \"") + "\"";
         if (roomLayers.length === 0) {
-            var skipMsg = "Layer \"" + ROOM_LAYER + "\" not found - skipped.";
+            var skipMsg = "Room layer(s) " + roomNamesLabel + " not found - skipped.";
             return sendPanelResponse(false, skipMsg, [skipMsg]);
         }
 
@@ -258,9 +312,16 @@
 
         unlockAllLayers(doc.layers);
 
-        var rooms = collectFromLayers(roomLayers, "room");
+        // Primary and secondary room names are collected into ONE list: both are "room names".
+        var rooms = [];
+        var roomCounts = [];
+        for (var rl = 0; rl < roomLayers.length; rl++) {
+            var before = rooms.length;
+            collectItems(roomLayers[rl], "room", rooms);
+            roomCounts.push(roomLayers[rl].name + ": " + (rooms.length - before));
+        }
         if (rooms.length === 0) {
-            var emptyMsg = "No items found on \"" + ROOM_LAYER + "\" - skipped.";
+            var emptyMsg = "No items found on room layer(s) " + roomNamesLabel + " - skipped.";
             return sendPanelResponse(false, emptyMsg, [emptyMsg]);
         }
 
@@ -363,7 +424,7 @@
         var summary = "Aligned " + setsAligned + " set(s) (" + itemsMoved + " objects), spacing " + spacing + " pt, in " + elapsed + "s.";
         var header = [
             summary,
-            "Room Names found: " + rooms.length + ", nearby candidates: " + cands.length,
+            "Room names found: " + rooms.length + " (" + roomCounts.join(", ") + "), nearby candidates: " + cands.length,
             "Rooms skipped (no nearby texts): " + roomsSkipped,
             "Spacing: " + spInfo.source,
             "Search radius: " + rdInfo.source
@@ -372,7 +433,7 @@
         if (ceilLayers.length === 0) header.push("Layer \"" + CEIL_LAYER + "\" not found.");
 
         if (setsAligned === 0) {
-            var none = "No Room Names have nearby texts within " + radius + " pt - nothing aligned.";
+            var none = "No room names have nearby texts within " + radius + " pt - nothing aligned.";
             return sendPanelResponse(false, none, [none].concat(header.slice(1)));
         }
 
