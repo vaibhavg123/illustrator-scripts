@@ -37,16 +37,7 @@ function extractNumbersFromMainLayers() {
         }
     }
 
-    if (modifiedCount > 0) {
-        try {
-            doc.save();
-            alert("Done! Extracted numbers for " + modifiedCount + " main layer(s), preserved exceptions, and saved the file.");
-        } catch (e) {
-            alert("Layers were updated (" + modifiedCount + "), but saving failed: " + e.message);
-        }
-    } else {
-        alert("Done! No layers needed renaming; file was not modified.");
-    }
+    alert("Done! Extracted numbers for " + modifiedCount + " main layer(s). Exceptions were preserved.");
 }
 
 // Run the function
