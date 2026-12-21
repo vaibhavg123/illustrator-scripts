@@ -4,14 +4,24 @@
   -----------------------------------------------------------------------------------
   Merges: Convert Dashes V3  +  Hatch  +  Fill Walls  +  Lines
 
+  Three layers are always created:  "Fill"   "Lines"   "Dashed"
   Every path is classified ONCE, in this priority order:
-1. DASHED LINES  broken "fake dash" pieces are chained and replaced by ONE path with a real
-                     dash (3 / 2 pt) on layer "Dashed Lines (converted 3-2)".
-                     The original pieces are kept on the hidden layer "Dashed Segments (original, hidden)".
-2. HATCH         short diagonal strokes in parallel groups + pattern-filled shapes      -> "Hatch"
-3. FILL WALLS    every filled object (white knock-outs stay put unless INCLUDE_WHITE_FILLS) -> "Fill Walls"
-4. LINES         every remaining stroked, unfilled object                               -> "Lines"
+    1. DASHED   a) lines that ALREADY have a real dash stroke in the file are moved here as they are
+                b) broken "fake dash" pieces are chained and replaced by ONE path with a real
+                   dash (3 / 2 pt). The broken originals are kept on the hidden layer
+                   "Dashed Segments (original, hidden)".
+    2. HATCH    short diagonal strokes in parallel groups + pattern-filled shapes       -> "Hatch"
+    3. FILL     every filled-colour graphic (white knock-outs stay put unless INCLUDE_WHITE_FILLS) -> "Fill"
+    4. LINES    every remaining stroked, unfilled object                                -> "Lines"
   Nothing is deleted. Guides and clipping masks are never touched.
+
+  SPEED DESIGN
+  - one recursive walk of layers / groups (no separate passes per category)
+  - cheap tests first: fill flag -> bounds -> only then points / colours (read for short pieces only)
+  - clip groups are inspected once per group, not once per item
+  - dash matching, hatch detection use spatial grids (no all-pairs loops)
+  - layers are unlocked once; items are moved in one batch per layer
+  - hold SHIFT to cancel the scan (nothing has been changed until the scan ends)
 */
 (function () {
 var fromHtmlUi = (typeof $.global.VG_PAYLOAD === "string" && $.global.VG_PAYLOAD.indexOf("_fromHtmlUi") !== -1);
@@ -44,11 +54,13 @@ var T0 = new Date().getTime();
 
 var CFG = {
     // ----- output layers -----
-    LAYER_WALLS: "Fill Walls",
+    LAYER_WALLS: "Fill",
     LAYER_HATCH: "Hatch",
     LAYER_LINES: "Lines",
-    LAYER_DASH: "Dashed Lines (converted 3-2)",
+    LAYER_DASH: "Dashed",
     LAYER_ORIG: "Dashed Segments (original, hidden)",
+    ALWAYS_CREATE_LAYERS: true,   // create Fill / Lines / Dashed even when a category is empty
+    MOVE_ORIGINAL_DASHES: true,   // lines that already have a real dash stroke -> "Dashed"
     // ----- switches -----
     DO_DASH: true, DO_HATCH: true, DO_WALLS: true, DO_LINES: true,
     DRY_RUN: false,            // true = only count, change nothing
@@ -86,6 +98,7 @@ var CFG = {
 
 var OUT = {};
 OUT[CFG.LAYER_WALLS] = 1; OUT[CFG.LAYER_HATCH] = 1; OUT[CFG.LAYER_LINES] = 1; OUT[CFG.LAYER_DASH] = 1; OUT[CFG.LAYER_ORIG] = 1;
+OUT["Fill Walls"] = 1; OUT["Dashed Lines (converted 3-2)"] = 1;      // layer names of earlier versions: never re-scanned
 
 var ST = { scanned: 0, cropped: 0, whiteLeft: 0, fail: 0, skippedGuides: 0,
            chains: 0, chainPieces: 0, closed: 0, pairs: 0, rejIrr: 0, rejShort: 0, rejPair: 0,
@@ -154,6 +167,7 @@ function restoreLayers() {
     for (var i = LSTATE.length - 1; i >= 0; i--) { try { LSTATE[i][0].visible = LSTATE[i][2]; LSTATE[i][0].locked = LSTATE[i][1]; } catch (e8) {} }
 }
 
+// ---- clip groups: read the clip box ONCE per group; an item may leave the group only if the clip does not crop it
 function clipBoxOf(g) {
     var j, c;
     try {
@@ -166,11 +180,11 @@ function inside(gb, cb) { return !(gb[0] < cb[0] - 0.5 || gb[2] > cb[2] + 0.5 ||
 function clipOK(gb, clips) { for (var i = 0; i < clips.length; i++) if (!inside(gb, clips[i])) return false; return true; }
 
 // ======================= phase 1: ONE scan =======================
-var pieces = [], lineItems = [], wallItems = [], hatchItems = [];
+var pieces = [], lineItems = [], wallItems = [], hatchItems = [], dashOrigItems = [];
 var dupIndex = {};
 var wantPieces = CFG.DO_DASH || CFG.DO_HATCH;
 
-function handleFilled(it, fc, ft) {
+function handleFilled(it, fc, ft) {          // shared by paths and compound paths
     if (ft === "PatternColor") { if (CFG.DO_HATCH && CFG.INCLUDE_PATTERN_FILLS) hatchItems.push(it); return; }
     if (!CFG.DO_WALLS) return;
     if (!CFG.INCLUDE_WHITE_FILLS && isWhite(fc)) { ST.whiteLeft++; return; }
@@ -189,14 +203,18 @@ function handlePath(it, lkey, clips) {
             }
         }
         if (!it.stroked) return;
-        if (!(CFG.DO_LINES || wantPieces)) return;
-        gb = it.geometricBounds;
+        if (!(CFG.DO_LINES || wantPieces || CFG.MOVE_ORIGINAL_DASHES)) return;
+        gb = it.geometricBounds;                                   // [left, top, right, bottom]
         if (clips.length && (it.clipping || !clipOK(gb, clips))) { ST.cropped++; return; }
+        var sd = it.strokeDashes;                                   // checked for EVERY stroked path, long ones too
+        if (sd && sd.length) {                                      // already a real dash stroke in the file
+            if (CFG.MOVE_ORIGINAL_DASHES) dashOrigItems.push(it); else if (CFG.DO_LINES) lineItems.push(it);
+            return;
+        }
         var w = gb[2] - gb[0], h = gb[1] - gb[3];
         if (w < 0) w = -w; if (h < 0) h = -h;
         if (!wantPieces || w > CFG.MAX_PIECE_LEN || h > CFG.MAX_PIECE_LEN) { lineItems.push(it); return; }
         if (it.closed || it.strokeWidth > CFG.MAX_STROKE_WIDTH) { lineItems.push(it); return; }
-        var sd = it.strokeDashes; if (sd && sd.length) { lineItems.push(it); return; }
         var pp = it.pathPoints, np0 = pp.length;
         if (np0 < 2) { lineItems.push(it); return; }
         var pts = [], q;
@@ -208,7 +226,7 @@ function handlePath(it, lkey, clips) {
         var key = (CFG.PER_LAYER ? lkey + "|" : "") + colorKey(it.strokeColor) + "|" + Math.round(it.strokeWidth * 100) + (CFG.STRICT_STYLE ? "|" + it.strokeCap + "|" + it.strokeJoin : "");
         var fa = Math.round(pts[0][0] * 20) + "," + Math.round(pts[0][1] * 20), fb = Math.round(pts[np0 - 1][0] * 20) + "," + Math.round(pts[np0 - 1][1] * 20);
         var dupKey = key + "|" + np0 + "|" + (fa < fb ? fa + ";" + fb : fb + ";" + fa);
-        if (dupIndex[dupKey]) { dupIndex[dupKey].dups.push(it); return; }
+        if (dupIndex[dupKey]) { dupIndex[dupKey].dups.push(it); return; }       // identical copy on top = same dash
         var straight = (np0 === 2) && dist(pp[0].rightDirection, pts[0]) < 1e-4 && dist(pp[1].leftDirection, pts[1]) < 1e-4;
         var pc = { it: it, dups: [], pts: pts, len: len, key: key, claimed: false, straight: straight,
                    end: [[pts[0][0], pts[0][1]], [pts[np0 - 1][0], pts[np0 - 1][1]]], tan: [ta, tb] };
@@ -222,9 +240,11 @@ function handleCompound(it, clips) {
             if (!(CFG.DO_WALLS || CFG.DO_HATCH)) return;
             if (clips.length) { gb = it.geometricBounds; if (f.clipping || !clipOK(gb, clips)) { ST.cropped++; return; } }
             handleFilled(it, f.fillColor, f.fillColor.typename);
-        } else if (f.stroked && CFG.DO_LINES) {
+        } else if (f.stroked && (CFG.DO_LINES || CFG.MOVE_ORIGINAL_DASHES)) {
             if (clips.length) { gb = it.geometricBounds; if (f.clipping || !clipOK(gb, clips)) { ST.cropped++; return; } }
-            lineItems.push(it);
+            var sdc = f.strokeDashes;
+            if (sdc && sdc.length) { if (CFG.MOVE_ORIGINAL_DASHES) dashOrigItems.push(it); else if (CFG.DO_LINES) lineItems.push(it); }
+            else if (CFG.DO_LINES) lineItems.push(it);
         }
     } catch (eC) {}
 }
@@ -237,7 +257,7 @@ function scanContainer(c, lkey, clips) {
         else if (t === "GroupItem") {
             if (it.clipped) {
                 var cb = clipBoxOf(it);
-                if (!cb) continue;
+                if (!cb) continue;                                   // unknown clip shape: leave the group alone
                 scanContainer(it, lkey, clips.concat([cb]));
             } else scanContainer(it, lkey, clips);
             if (ST.cancelled) return;
@@ -257,6 +277,7 @@ function detectChains() {
         var gk = Math.floor(pieces[i].end[ee][0] / G) + "," + Math.floor(pieces[i].end[ee][1] / G);
         (grid[gk] = grid[gk] || []).push({ i: i, e: ee });
     }
+    // ---- endpoint matching, several rounds of mutual-best partners
     var links = {}, round;
     for (round = 0; round < CFG.MATCH_ROUNDS; round++) {
         var best = {}, added = 0, A, ea;
@@ -284,7 +305,7 @@ function detectChains() {
                             var gx = pb[0] - pa[0], gy = pb[1] - pa[1];
                             if ((ta2[0] * gx + ta2[1] * gy) / (tal * d) < CFG.MIN_COS) continue;
                             if (-(tb2[0] * gx + tb2[1] * gy) / (tbl * d) < CFG.MIN_COS) continue;
-                            if (A.straight && B.straight) {
+                            if (A.straight && B.straight) {            // both straight: they must lie on one line
                                 var latA = Math.abs(ta2[0] * gy - ta2[1] * gx) / tal, latB = Math.abs(tb2[0] * gy - tb2[1] * gx) / tbl;
                                 if (latA > CFG.LATERAL_K * d + CFG.LATERAL_BASE || latB > CFG.LATERAL_K * d + CFG.LATERAL_BASE) continue;
                                 lat = latA + latB;
@@ -309,6 +330,7 @@ function detectChains() {
         }
         if (!added) break;
     }
+    // ---- walk the links into chains
     var visited = {};
     for (i = 0; i < pieces.length; i++) {
         if (visited[i]) continue;
@@ -339,7 +361,7 @@ function detectChains() {
         for (z = 0; z < chain.length; z++) plens.push(pieces[chain[z][0]].len);
         plens.sort(function (a, b3) { return a - b3; });
         var medLen = plens[Math.floor(plens.length / 2)];
-        if (gaps.length === 1 && chain.length === 2 && !closed) {
+        if (gaps.length === 1 && chain.length === 2 && !closed) {            // a run of only 2 dashes: decide later
             if (CFG.ALLOW_PAIRS) pending.push({ list: chain, closed: false, dash: medLen, gap: gaps[0] }); else ST.rejShort++;
             continue;
         }
@@ -350,6 +372,7 @@ function detectChains() {
         if (okCount < CFG.GAP_REGULAR_FRACTION * gaps.length) { ST.rejIrr++; continue; }
         chains.push({ list: chain, closed: closed, dash: medLen, gap: median });
     }
+    // ---- 2-dash runs only when they copy the pattern of a confirmed line
     for (i = 0; i < pending.length; i++) {
         var pd = pending[i], okp = false, w2;
         for (w2 = 0; w2 < chains.length && !okp; w2++) {
@@ -361,7 +384,7 @@ function detectChains() {
     return chains;
 }
 function buildDashed(chains, dst, orig) {
-    var ci, cj, z;
+    var ci, cj, z, tb0 = new Date().getTime();
     for (ci = 0; ci < chains.length; ci++) {
         if ((ci & 63) === 0) { pText("Converting dashes: " + ci + " / " + chains.length); pBar(100 * ci / chains.length); if (pCancel()) { ST.cancelled = true; return; } }
         var ch = chains[ci], ref = pieces[ch.list[0][0]].it;
@@ -456,6 +479,7 @@ function moveBatch(arr, layer, label) {
 
 // ======================= run =======================
 var T1, T2, T3, T4;
+var protoMsg = "";
 try {
     var oldUI = app.userInteractionLevel;
     app.userInteractionLevel = UserInteractionLevel.DONTDISPLAYALERTS;
@@ -473,9 +497,10 @@ try {
     T2 = new Date().getTime();
 
     // ---- classify (no document changes yet)
-    var chains = [], hatchPieces = [], i2, p2;
+    var chains = [], hatchPieces = [], dashPieceCount = 0, i2, p2;
     if (!ST.cancelled && CFG.DO_DASH && pieces.length) { pText("Matching dashes: " + pieces.length + " pieces"); chains = detectChains(); }
     if (!ST.cancelled && CFG.DO_HATCH) {
+        // pieces that will become dashes are excluded: mark them provisionally
         var provisional = [], c2, z2;
         for (c2 = 0; c2 < chains.length; c2++) for (z2 = 0; z2 < chains[c2].list.length; z2++) { p2 = pieces[chains[c2].list[z2][0]]; if (!p2.claimed) { p2.claimed = true; provisional.push(p2); } }
         pText("Detecting hatch");
@@ -484,11 +509,13 @@ try {
     }
     T3 = new Date().getTime();
 
-    var hatchList = hatchItems.slice(0);
+    var hatchList = hatchItems.slice(0), hatchSet = [];
     for (i2 = 0; i2 < hatchPieces.length; i2++) { hatchPieces[i2].cls = "hatch"; hatchList.push(hatchPieces[i2].it); var dd0; for (dd0 = 0; dd0 < hatchPieces[i2].dups.length; dd0++) hatchList.push(hatchPieces[i2].dups[dd0]); }
+    // chained pieces (to be claimed in the build step) are not lines either
     var inChain = {}, ch3, z3;
     for (ch3 = 0; ch3 < chains.length; ch3++) for (z3 = 0; z3 < chains[ch3].list.length; z3++) inChain[chains[ch3].list[z3][0]] = true;
-    var lineList = lineItems.slice(0), idx;
+    var lineList = CFG.DO_LINES ? lineItems.slice(0) : [], idx;
+    var dashOrigList = CFG.MOVE_ORIGINAL_DASHES ? dashOrigItems : [];
     if (CFG.DO_LINES) {
         for (idx = 0; idx < pieces.length; idx++) {
             if (inChain[idx] || pieces[idx].cls === "hatch") continue;
@@ -498,23 +525,24 @@ try {
     }
 
     // ---- apply
-    var rW = { ok: 0, bad: 0 }, rH = { ok: 0, bad: 0 }, rL = { ok: 0, bad: 0 };
+    var rW = { ok: 0, bad: 0 }, rH = { ok: 0, bad: 0 }, rL = { ok: 0, bad: 0 }, rD = { ok: 0, bad: 0 };
     if (!ST.cancelled) {
         if (CFG.DRY_RUN) {
-            rW.ok = wallItems.length; rH.ok = hatchList.length; rL.ok = lineList.length; ST.chains = chains.length;
+            rW.ok = wallItems.length; rH.ok = hatchList.length; rL.ok = lineList.length; rD.ok = dashOrigList.length; ST.chains = chains.length;
             for (ch3 = 0; ch3 < chains.length; ch3++) ST.chainPieces += chains[ch3].list.length;
         } else {
             var origL = null, hatchL = null, linesL = null, dashL = null, wallsL = null;
-            if (chains.length) origL = getLayer(CFG.LAYER_ORIG);
+            if (chains.length) origL = getLayer(CFG.LAYER_ORIG);          // creation order = stacking order (last = on top)
             if (hatchList.length) hatchL = getLayer(CFG.LAYER_HATCH);
-            if (lineList.length) linesL = getLayer(CFG.LAYER_LINES);
-            if (chains.length) dashL = getLayer(CFG.LAYER_DASH);
-            if (wallItems.length) { wallsL = getLayer(CFG.LAYER_WALLS); try { wallsL.zOrder(ZOrderMethod.SENDTOBACK); } catch (ez) {} }
+            if (lineList.length || (CFG.ALWAYS_CREATE_LAYERS && CFG.DO_LINES)) linesL = getLayer(CFG.LAYER_LINES);
+            if (chains.length || dashOrigList.length || (CFG.ALWAYS_CREATE_LAYERS && (CFG.DO_DASH || CFG.MOVE_ORIGINAL_DASHES))) dashL = getLayer(CFG.LAYER_DASH);
+            if (wallItems.length || (CFG.ALWAYS_CREATE_LAYERS && CFG.DO_WALLS)) { wallsL = getLayer(CFG.LAYER_WALLS); try { wallsL.zOrder(ZOrderMethod.SENDTOBACK); } catch (ez) {} }
             if (chains.length) { buildDashed(chains, dashL, origL); try { origL.visible = false; } catch (ev) {} }
             if (!ST.cancelled) {
                 if (wallsL) rW = moveBatch(wallItems, wallsL, "Fill Walls");
                 if (hatchL) rH = moveBatch(hatchList, hatchL, "Hatch");
                 if (linesL) rL = moveBatch(lineList, linesL, "Lines");
+                if (dashL && dashOrigList.length) rD = moveBatch(dashOrigList, dashL, "Dashed");
             }
         }
     }
@@ -528,19 +556,20 @@ try {
     msg.push((ST.cancelled ? "CANCELLED - " : "") + (CFG.DRY_RUN ? "DRY RUN - nothing changed.\n" : "") + "Objects scanned: " + ST.scanned + "   (short stroke pieces: " + pieces.length + ")");
     if (CFG.DO_DASH) msg.push("Dashed lines: " + ST.chains + " created from " + ST.chainPieces + " broken pieces (" + ST.closed + " closed, " + ST.pairs + " from 2-dash runs)" +
         "\n  Not converted: " + ST.rejIrr + " irregular, " + ST.rejShort + " too short, " + ST.rejPair + " unmatched 2-dash runs" +
-        (CFG.DRY_RUN ? "" : "\n  Originals kept on hidden layer \"" + CFG.LAYER_ORIG + "\""));
+        (CFG.DRY_RUN ? "" : "\n  New dashed lines on \"" + CFG.LAYER_DASH + "\", broken originals kept on hidden layer \"" + CFG.LAYER_ORIG + "\""));
+    if (CFG.MOVE_ORIGINAL_DASHES) msg.push("Existing dash strokes: " + rD.ok + " -> \"" + CFG.LAYER_DASH + "\"" + (rD.bad ? "  [failed " + rD.bad + "]" : ""));
     if (CFG.DO_HATCH) msg.push("Hatch: " + rH.ok + " -> \"" + CFG.LAYER_HATCH + "\"" + (rH.bad ? "  [failed " + rH.bad + "]" : ""));
     if (CFG.DO_WALLS) msg.push("Fill walls: " + rW.ok + " -> \"" + CFG.LAYER_WALLS + "\"" + (rW.bad ? "  [failed " + rW.bad + "]" : "") + (ST.whiteLeft ? "\n  White fills left in place: " + ST.whiteLeft : ""));
     if (CFG.DO_LINES) msg.push("Lines: " + rL.ok + " -> \"" + CFG.LAYER_LINES + "\"" + (rL.bad ? "  [failed " + rL.bad + "]" : ""));
     if (ST.cropped || ST.skippedGuides || ST.fail) msg.push("Skipped: " + ST.cropped + " cropped by a clip, " + ST.skippedGuides + " guides" + (ST.fail ? ", " + ST.fail + " could not be processed" : ""));
     msg.push("Time: " + ((T4 - T0) / 1000).toFixed(2) + " s   (scan " + ((T2 - T1) / 1000).toFixed(2) + "  detect " + ((T3 - T2) / 1000).toFixed(2) + "  apply " + ((T4 - T3) / 1000).toFixed(2) + ")");
-
     $.writeln(msg.join("\n"));
     if (!CFG.SILENT && !fromHtmlUi) alert(msg.join("\n\n"));
 
     var summary = (ST.cancelled ? "Cancelled. " : "") +
         "Scanned " + ST.scanned + " objects | Dashes: " + ST.chains +
-        ", Hatch: " + rH.ok + ", Walls: " + rW.ok + ", Lines: " + rL.ok +
+        (CFG.MOVE_ORIGINAL_DASHES ? " (+" + rD.ok + " existing)" : "") +
+        ", Hatch: " + rH.ok + ", Fill: " + rW.ok + ", Lines: " + rL.ok +
         " (" + ((T4 - T0) / 1000).toFixed(2) + "s)";
     return makeResult(!ST.cancelled, summary, msg);
 } catch (eFatal) {
