@@ -1,6 +1,6 @@
 #target illustrator
 // sh_text_clean.jsx - sorts Ceiling Height / Room Names / Dimensions / Small text.
-// Room Names and Small libraries are NOT stored here: they are read from the panel payload.
+// Room Names, Secondary Room Names and Small libraries are NOT stored here: they are read from the panel payload.
 
 (function () {
     if (app.documents.length === 0) {
@@ -18,10 +18,12 @@
     var CFG = {
         LAYER_CEILING: "Ceiling Height",
         LAYER_ROOMS: "Room Names",
+        LAYER_ROOMS2: "Room Names 2",   // secondary room names (own layer, own text standards)
         LAYER_DIMS: "Dimensions",
         LAYER_SMALL: "Small",
         DO_CEILING: true,
         DO_ROOMS: true,
+        DO_ROOMS2: true,
         DO_DIMS: true,
         DO_SMALL: true,
         DRY_RUN: false,                 // true = only count, change nothing
@@ -265,6 +267,17 @@
     }
 
     var PAYLOAD = readPayload();
+    // layer names follow the panel (so Apply Standards / Align Vertical use the very same names)
+    (function () {
+        var st = PAYLOAD && PAYLOAD.standards ? PAYLOAD.standards : null;
+        if (!st) return;
+        function nm(o) { return (o && o.layerName) ? String(o.layerName) : null; }
+        if (nm(st.rooms)) CFG.LAYER_ROOMS = nm(st.rooms);
+        if (nm(st.rooms2)) CFG.LAYER_ROOMS2 = nm(st.rooms2);
+        if (nm(st.dimensions)) CFG.LAYER_DIMS = nm(st.dimensions);
+        if (nm(st.ceiling)) CFG.LAYER_CEILING = nm(st.ceiling);
+        if (nm(st.small)) CFG.LAYER_SMALL = nm(st.small);
+    })();
     var LIBS = (PAYLOAD && PAYLOAD.libraries) ? PAYLOAD.libraries : null;
     var libWarn = LIBS ? "" : "No libraries received from the panel - Room Names and Small matching skipped (press Clean Texts in the panel).";
 
@@ -274,6 +287,13 @@
         libSrc = LIBS ? "panel: Room Names box" : "(none from panel)";
         for (var rIdx = 0; rIdx < lib.length; rIdx++) map[lib[rIdx].find] = lib[rIdx];
         partMap = buildPartMap(lib);
+    }
+    var lib2 = [], map2 = {}, partMap2 = {}, rooms2Src = "(secondary rooms off)";
+    if (CFG.DO_ROOMS2) {
+        lib2 = LIBS ? parseLib(libLines(LIBS.rooms2)) : [];
+        rooms2Src = LIBS ? "panel: Secondary Room Names box" : "(none from panel)";
+        for (var r2Idx = 0; r2Idx < lib2.length; r2Idx++) map2[lib2[r2Idx].find] = lib2[r2Idx];
+        partMap2 = buildPartMap(lib2);
     }
     var smallLib = [], smallSrc = "(small off)", smallMap = {}, smallPartMap = {};
     if (CFG.DO_SMALL) {
@@ -413,10 +433,10 @@
     var T1 = new Date().getTime();
     openLayers(doc.layers);
     var frames = doc.textFrames, n = frames.length, i;
-    var ceilHits = [], roomHits = [], dimHits = [], smallHits = [];
-    var words = [], heights = [], buckets = {}, smallBuckets = {};
+    var ceilHits = [], roomHits = [], roomHits2 = [], dimHits = [], smallHits = [];
+    var words = [], heights = [], buckets = {}, buckets2 = {}, smallBuckets = {};
     var repState = { count: 0 }, joinState = { count: 0 }, log = [];
-    var nCeil1 = 0, nRoom1 = 0, nDim = 0, nSmall1 = 0, nSplit = 0, nSmallSplit = 0, nPairs = 0;
+    var nCeil1 = 0, nRoom1 = 0, nRoom2 = 0, nSplit2 = 0, nDim = 0, nSmall1 = 0, nSplit = 0, nSmallSplit = 0, nPairs = 0;
 
     for (i = 0; i < n; i++) {
         var tf = frames[i];
@@ -426,7 +446,7 @@
             var raw = s;
             s = norm(s);
             if (s === "") continue;
-            var u = s.toUpperCase(), e1, es;
+            var u = s.toUpperCase(), e1, e2, es;
 
             if (CFG.DO_SMALL && (es = smallMap[u])) {
                 smallHits.push(tf);
@@ -450,6 +470,17 @@
                 }
                 continue;
             }
+            if (CFG.DO_ROOMS2 && (e2 = map2[u])) {
+                roomHits2.push(tf);
+                nRoom2++;
+                if (e2.rep && !CFG.DRY_RUN) {
+                    var ns2 = styled(s, e2.rep);
+                    tf.contents = ns2;
+                    repState.count++;
+                    log.push(s + " -> " + ns2 + " [Room Names 2]");
+                }
+                continue;
+            }
             if (CFG.DO_CEILING) {
                 if (anyMatch(CFG.CEILING_PATTERNS, s)) {
                     ceilHits.push(tf);
@@ -470,6 +501,16 @@
                     sbk = spe.ei + ":" + spe.cut;
                     if (!smallBuckets[sbk]) smallBuckets[sbk] = { ei: spe.ei, cut: spe.cut, A: [], B: [] };
                     smallBuckets[sbk][spe.role].push(sbx);
+                }
+            }
+            var pl2 = CFG.DO_ROOMS2 ? partMap2[u] : null;
+            if (pl2) {
+                var bx2 = boxOf(tf, s, u), q2, pe2, bk2;
+                for (q2 = 0; q2 < pl2.length; q2++) {
+                    pe2 = pl2[q2];
+                    bk2 = pe2.ei + ":" + pe2.cut;
+                    if (!buckets2[bk2]) buckets2[bk2] = { ei: pe2.ei, cut: pe2.cut, A: [], B: [] };
+                    buckets2[bk2][pe2.role].push(bx2);
                 }
             }
             var pl = CFG.DO_ROOMS ? partMap[u] : null;
@@ -534,11 +575,13 @@
     // ---- small & rooms split pairs
     nSmallSplit = resolveSplitBuckets(smallBuckets, smallLib, smallHits, repState, joinState, " [Small]", CFG.PAIR_MAX_DIST_PT);
     nSplit = resolveSplitBuckets(buckets, lib, roomHits, repState, joinState, "", CFG.PAIR_MAX_DIST_PT);
+    nSplit2 = resolveSplitBuckets(buckets2, lib2, roomHits2, repState, joinState, " [Room Names 2]", CFG.PAIR_MAX_DIST_PT);
     var T3 = new Date().getTime();
 
     // ---- move everything, one batch per layer
     var rC = moveBatch(ceilHits, CFG.LAYER_CEILING);
     var rR = moveBatch(roomHits, CFG.LAYER_ROOMS);
+    var rR2 = moveBatch(roomHits2, CFG.LAYER_ROOMS2);
     var rD = moveBatch(dimHits, CFG.LAYER_DIMS);
     var rS = moveBatch(smallHits, CFG.LAYER_SMALL);
     var T4 = new Date().getTime();
@@ -550,7 +593,7 @@
         openLayers(doc.layers);
         var centerTargets = [];
         if (CFG.CENTER_ONLY_SORTED_TEXT) {
-            centerTargets = centerTargets.concat(ceilHits, roomHits, dimHits, smallHits);
+            centerTargets = centerTargets.concat(ceilHits, roomHits, roomHits2, dimHits, smallHits);
         } else {
             for (i = 0; i < doc.textFrames.length; i++) centerTargets.push(doc.textFrames[i]);
         }
@@ -566,7 +609,7 @@
             (r.clipped ? "  [skipped " + r.clipped + " cropped by a clip]" : "");
     }
 
-    var totalMoved = rC.ok + rR.ok + rD.ok + rS.ok;
+    var totalMoved = rC.ok + rR.ok + rR2.ok + rD.ok + rS.ok;
     var shortSummary = (CFG.DRY_RUN ? "[Dry Run] " : "") +
         "Scanned " + n + " frames, sorted " + totalMoved + " across layers" +
         (joinState.count || repState.count ? " (joined " + joinState.count + ", renamed " + repState.count + ")" : "") +
@@ -577,6 +620,7 @@
     if (libWarn) msg.push("WARNING: " + libWarn);
     if (CFG.DO_CEILING) msg.push(line("Ceiling height", rC, CFG.LAYER_CEILING, nCeil1 + " whole, " + nPairs + " joined 1-line pair(s), " + (words.length - nPairs) + " lone CEILING word(s), " + unpairedHeights + " unpaired height(s)"));
     if (CFG.DO_ROOMS) msg.push(line("Room names", rR, CFG.LAYER_ROOMS, nRoom1 + " whole + " + nSplit + " split pair(s)") + "\n  Library: " + libSrc + " (" + lib.length + " entries)");
+    if (CFG.DO_ROOMS2) msg.push(line("Secondary room names", rR2, CFG.LAYER_ROOMS2, nRoom2 + " whole + " + nSplit2 + " split pair(s)") + "\n  Library: " + rooms2Src + " (" + lib2.length + " entries)");
     if (CFG.DO_DIMS) msg.push(line("Dimensions", rD, CFG.LAYER_DIMS));
     if (CFG.DO_SMALL) msg.push(line("Small labels", rS, CFG.LAYER_SMALL, nSmall1 + " whole + " + nSmallSplit + " split pair(s)") + "\n  Small lib: " + smallSrc + " (" + smallLib.length + " entries)");
     if (joinState.count > 0 || repState.count > 0 || log.length > 0) {
