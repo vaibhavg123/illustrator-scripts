@@ -19,11 +19,39 @@
         <div style="margin-top:12px; padding-top:10px; border-top:1px solid rgba(255,255,255,0.12);">
             <h4 style="margin:0;">Plan Graphics Sorter</h4>
             <ul style="margin:6px 0 0; padding-left:16px; font-size:10px; line-height:1.45; color:#9fb0c3;">
-                <li><strong style="color:#cbd5e1;">Dashed Lines:</strong> Chains broken dash pieces into real 3/2 pt dashes (originals kept hidden).</li>
+                <li><strong style="color:#cbd5e1;">Dashed:</strong> Optionally chains broken dash pieces into real dashed strokes (broken originals kept hidden). Lines that already have a dash stroke are moved to <em>Dashed</em> too.</li>
                 <li><strong style="color:#cbd5e1;">Hatch:</strong> Groups parallel diagonal strokes &amp; pattern fills into <em>Hatch</em>.</li>
-                <li><strong style="color:#cbd5e1;">Fill Walls:</strong> Moves filled objects to <em>Fill Walls</em> (white knock-outs left in place).</li>
-                <li><strong style="color:#cbd5e1;">Lines:</strong> Moves remaining stroked paths to <em>Lines</em>. Guides &amp; clip masks stay untouched.</li>
+                <li><strong style="color:#cbd5e1;">Fill:</strong> Moves all filled-colour graphics to <em>Fill</em>.</li>
+                <li><strong style="color:#cbd5e1;">Zero Size / Zero Stroke:</strong> Stray zero-size objects and invisible (no / 0 pt stroke) paths go to their own layers.</li>
+                <li><strong style="color:#cbd5e1;">Lines:</strong> Moves all remaining stroked lines (and other non-text objects) to <em>Lines</em>. Guides &amp; clip masks stay untouched.</li>
             </ul>
+
+            <!-- Clean parameters (check boxes) -->
+            <div style="margin-top:10px; padding:8px; background:rgba(0,0,0,0.18); border:1px solid rgba(255,255,255,0.1); border-radius:4px;">
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:6px;">
+                    <span style="font-size:11px; color:#cbd5e1; font-weight:600;">Clean parameters</span>
+                    <span style="display:flex; gap:4px;">
+                        <button type="button" id="loGfxAll" class="tool-btn secondary" style="padding:2px 8px; font-size:10px;">All</button>
+                        <button type="button" id="loGfxNone" class="tool-btn secondary" style="padding:2px 8px; font-size:10px;">None</button>
+                    </span>
+                </div>
+                <div id="loGfxOpts" style="display:grid; grid-template-columns:1fr 1fr; gap:6px 10px; margin-top:7px;">
+                    <label style="display:flex; align-items:center; gap:5px; font-size:11px; color:#cbd5e1; cursor:pointer;" title="Chain broken dash pieces into one real dashed stroke (originals kept on a hidden layer)"><input id="loGfxConvert" type="checkbox" style="margin:0;" checked /> Convert broken dashes</label>
+                    <label style="display:flex; align-items:center; gap:5px; font-size:11px; color:#cbd5e1; cursor:pointer;" title="Lines that already have a dash stroke go to Dashed"><input id="loGfxExisting" type="checkbox" style="margin:0;" checked /> Move existing dashed lines</label>
+                    <label style="display:flex; align-items:center; gap:5px; font-size:11px; color:#cbd5e1; cursor:pointer;" title="Parallel diagonal strokes and pattern fills"><input id="loGfxHatch" type="checkbox" style="margin:0;" checked /> Hatch</label>
+                    <label style="display:flex; align-items:center; gap:5px; font-size:11px; color:#cbd5e1; cursor:pointer;" title="All filled objects go to Fill"><input id="loGfxFill" type="checkbox" style="margin:0;" checked /> Fill colour graphics</label>
+                    <label style="display:flex; align-items:center; gap:5px; font-size:11px; color:#cbd5e1; cursor:pointer;" title="Also move white-filled objects to Fill"><input id="loGfxWhite" type="checkbox" style="margin:0;" /> &nbsp;&nbsp;incl. white fills</label>
+                    <label style="display:flex; align-items:center; gap:5px; font-size:11px; color:#cbd5e1; cursor:pointer;" title="Stray objects with width and height ~0"><input id="loGfxZeroSize" type="checkbox" style="margin:0;" checked /> Zero-size objects</label>
+                    <label style="display:flex; align-items:center; gap:5px; font-size:11px; color:#cbd5e1; cursor:pointer;" title="Unfilled paths with no stroke or a 0 pt stroke"><input id="loGfxZeroStroke" type="checkbox" style="margin:0;" checked /> Zero-stroke / invisible paths</label>
+                    <label style="display:flex; align-items:center; gap:5px; font-size:11px; color:#cbd5e1; cursor:pointer;" title="All other stroked lines go to Lines"><input id="loGfxLines" type="checkbox" style="margin:0;" checked /> Remaining lines</label>
+                    <label style="display:flex; align-items:center; gap:5px; font-size:11px; color:#cbd5e1; cursor:pointer;" title="Images, symbols, meshes ... go to Lines"><input id="loGfxOther" type="checkbox" style="margin:0;" checked /> Everything else (not text)</label>
+                </div>
+                <div style="display:grid; grid-template-columns:1fr 54px 54px; gap:6px; align-items:center; margin-top:8px;">
+                    <label for="loGfxDash" style="font-size:11px; color:#cbd5e1;" title="Applies to converted broken dashes">Converted dash / gap (pt)</label>
+                    <input id="loGfxDash" type="text" inputmode="decimal" value="3" autocomplete="off" title="Dash (pt)" style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;" />
+                    <input id="loGfxGap" type="text" inputmode="decimal" value="2" autocomplete="off" title="Gap (pt)" style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;" />
+                </div>
+            </div>
 
             <div class="action-btn-row" style="display:flex; flex-direction:column; align-items:flex-start; gap:8px; margin-top:10px;">
                 <button type="button" class="tool-btn secondary" data-jsx="jsx/sh_graphic_clean.jsx">Clean Graphics</button>
@@ -491,7 +519,8 @@
     function bindStandardsInputs(container) {
         var root = container || document;
         var sizeIds = ["loSizeRooms", "loSizeRooms2", "loSizeDims", "loSizeCeiling", "loSizeSmall", "loAlignRadius",
-            "loLeadRooms", "loLeadRooms2", "loLeadDims", "loLeadCeiling", "loLeadSmall", "loHScale", "loVScale"];
+            "loLeadRooms", "loLeadRooms2", "loLeadDims", "loLeadCeiling", "loLeadSmall", "loHScale", "loVScale",
+            "loGfxDash", "loGfxGap"];
         for (var i = 0; i < sizeIds.length; i++) {
             var inp = root.querySelector("#" + sizeIds[i]);
             if (!inp || inp.dataset.numBound === "true") continue;
@@ -587,6 +616,77 @@
             rooms2: rooms2 ? String(rooms2.value || "") : "",
             small: small ? String(small.value || "") : ""
         };
+    }
+
+    // ------------------------------------------------------------------
+    // Graphics clean parameters (check boxes): saved, All / None, payload.graphic
+    // ------------------------------------------------------------------
+    var GFX_STORE = "vgTools.gfxOpts.v1";
+    var GFX_MAP = [                               // payload key  <-  element id
+        ["convertBroken", "loGfxConvert"], ["existingDashes", "loGfxExisting"], ["hatch", "loGfxHatch"],
+        ["fill", "loGfxFill"], ["whiteFills", "loGfxWhite"], ["zeroSize", "loGfxZeroSize"],
+        ["zeroStroke", "loGfxZeroStroke"], ["lines", "loGfxLines"], ["other", "loGfxOther"]
+    ];
+    function bindGraphicOptions(container) {
+        var root = container || document;
+        var box = root.querySelector("#loGfxOpts");
+        if (!box || box.dataset.gfxBound === "true") return;
+        box.dataset.gfxBound = "true";
+
+        var saved = null;
+        try { saved = JSON.parse(storeGet(GFX_STORE) || "null"); } catch (e) { saved = null; }
+        var i, el;
+        if (saved && typeof saved === "object") {
+            for (i = 0; i < GFX_MAP.length; i++) {
+                el = root.querySelector("#" + GFX_MAP[i][1]);
+                if (el && typeof saved[GFX_MAP[i][0]] === "boolean") el.checked = saved[GFX_MAP[i][0]];
+            }
+            var d = root.querySelector("#loGfxDash"), g = root.querySelector("#loGfxGap");
+            if (d && saved.dash) d.value = String(saved.dash);
+            if (g && saved.gap) g.value = String(saved.gap);
+        }
+
+        function syncDependents() {                // white fills only make sense with Fill; dash/gap only with Convert
+            var fill = root.querySelector("#loGfxFill"), white = root.querySelector("#loGfxWhite");
+            var conv = root.querySelector("#loGfxConvert"), dash = root.querySelector("#loGfxDash"), gap = root.querySelector("#loGfxGap");
+            if (white && fill) { white.disabled = !fill.checked; if (white.parentElement) white.parentElement.style.opacity = fill.checked ? "1" : "0.45"; }
+            if (dash && gap && conv) { dash.disabled = gap.disabled = !conv.checked; dash.style.opacity = gap.style.opacity = conv.checked ? "1" : "0.45"; }
+        }
+        function save() { storeSet(GFX_STORE, JSON.stringify(getGraphicPayload(root))); syncDependents(); }
+        for (i = 0; i < GFX_MAP.length; i++) {
+            el = root.querySelector("#" + GFX_MAP[i][1]);
+            if (el) el.addEventListener("change", save);
+        }
+        ["#loGfxDash", "#loGfxGap"].forEach(function (sel) {
+            var inp = root.querySelector(sel);
+            if (inp) inp.addEventListener("input", save);
+        });
+        function setAll(state) {
+            for (var k = 0; k < GFX_MAP.length; k++) {
+                if (GFX_MAP[k][0] === "whiteFills") continue;       // stays as chosen
+                var e2 = root.querySelector("#" + GFX_MAP[k][1]);
+                if (e2) e2.checked = state;
+            }
+            save();
+        }
+        var allBtn = root.querySelector("#loGfxAll"), noneBtn = root.querySelector("#loGfxNone");
+        if (allBtn) allBtn.addEventListener("click", function () { setAll(true); });
+        if (noneBtn) noneBtn.addEventListener("click", function () { setAll(false); });
+        syncDependents();
+    }
+
+    // sent to sh_graphic_clean.jsx as payload.graphic
+    function getGraphicPayload(root) {
+        var scope = root || document, out = {}, i, el;
+        for (i = 0; i < GFX_MAP.length; i++) {
+            el = scope.querySelector("#" + GFX_MAP[i][1]);
+            out[GFX_MAP[i][0]] = !!(el && el.checked);
+        }
+        var d = parseFloat(sanitizeNumberInput((scope.querySelector("#loGfxDash") || {}).value));
+        var g = parseFloat(sanitizeNumberInput((scope.querySelector("#loGfxGap") || {}).value));
+        out.dash = (isFinite(d) && d > 0) ? d : 3;
+        out.gap = (isFinite(g) && g > 0) ? g : 2;
+        return out;
     }
 
     function getStandardsPayload(root) {
@@ -1021,12 +1121,17 @@
     bindTabs(panelRoot);
     bindStandardsInputs(panelRoot);
     bindLibraries(panelRoot);
+    bindGraphicOptions(panelRoot);
     bindScaleCalculator(panelRoot);
     bindJsxButtons(panelRoot, function (btn, jsxPath) {
         var p = getStandardsPayload(panelRoot);
         // the text sorter gets its Room Names / Small libraries from the boxes in this panel
         if (/sh_text_clean\.jsx$/i.test(String(jsxPath || ""))) {
             p.libraries = getLibraryPayload(panelRoot);
+        }
+        // the graphics sorter runs only the cleaning steps ticked in the panel
+        if (/sh_graphic_clean\.jsx$/i.test(String(jsxPath || ""))) {
+            p.graphic = getGraphicPayload(panelRoot);
         }
         return p;
     });
