@@ -262,6 +262,22 @@
                 <pre class="lo-log" style="display:none; width:100%; box-sizing:border-box; max-height:140px; overflow:auto; margin:0; padding:6px 8px; font-size:10px; line-height:1.35; background:rgba(0,0,0,0.28); border:1px solid rgba(255,255,255,0.1); border-radius:4px; color:#cbd5e1; white-space:pre-wrap;"></pre>
             </div>
 
+            <div class="action-btn-row" style="display:flex; flex-direction:column; align-items:flex-start; gap:8px; margin-top:8px; padding-top:10px; border-top:1px solid rgba(255,255,255,0.12);">
+                <div style="display:flex; align-items:center; gap:8px; width:100%;">
+                    <label for="loColorHex" style="flex:1; font-size:11px; color:#cbd5e1;">Hex colour</label>
+                    <input id="loColorHex" type="text" value="#0a2041" maxlength="7" spellcheck="false" autocomplete="off"
+                        style="width:84px; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;" />
+                </div>
+                <button type="button" class="tool-btn secondary" data-jsx="jsx/apply_color.jsx">Apply Color</button>
+                <div class="lo-loading-below" style="display:none; width:100%;">
+                    <div class="lo-progress-wrap" style="height:4px; background:rgba(255,255,255,0.1);">
+                        <div class="lo-progress-bar" style="height:100%; width:20%; background:#7cc4fa;"></div>
+                    </div>
+                </div>
+                <p class="lo-status" style="display:none; margin:0; font-size:11px;"></p>
+                <pre class="lo-log" style="display:none; margin:0; font-size:10px; white-space:pre-wrap;"></pre>
+            </div>
+
             <!-- Vertical Align Selection -->
             <div style="margin-top:8px; padding-top:10px; border-top:1px solid rgba(255,255,255,0.12);">
                 <h4 style="margin:0;">Auto Vertical Align (Room Names sets)</h4>
@@ -1132,6 +1148,10 @@
         // the graphics sorter runs only the cleaning steps ticked in the panel
         if (/sh_graphic_clean\.jsx$/i.test(String(jsxPath || ""))) {
             p.graphic = getGraphicPayload(panelRoot);
+        }
+
+        if (/apply_color\.jsx$/i.test(String(jsxPath || ""))) {
+            p.colorHex = panelRoot.querySelector("#loColorHex").value;
         }
         return p;
     });
