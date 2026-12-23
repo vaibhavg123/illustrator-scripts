@@ -524,15 +524,32 @@ function detectHatch() {
 
 // ======================= moving =======================
 function moveBatch(arr, layer, label) {
-    var res = { ok: 0, bad: 0 }, i, it, tot = arr.length;
+    var res = { ok: 0, bad: 0 }, i, j, it, lk, paths, tot = arr.length;
     for (i = 0; i < tot; i++) {
         if ((i & 1023) === 1023) { pText("Moving to " + label + ": " + i + " / " + tot); pBar(100 * i / tot); }
         it = arr[i];
         try { if (it.guides) { ST.skippedGuides++; continue; } } catch (eg) {}
-        try { it.move(layer, ElementPlacement.PLACEATEND); res.ok++; }
-        catch (e10) { try { var lk = it.locked; it.locked = false; it.move(layer, ElementPlacement.PLACEATEND); it.locked = lk; res.ok++; } catch (e11) { res.bad++; } }
+        try {
+            lk = it.locked;
+            it.locked = false;
+            it.move(layer, ElementPlacement.PLACEATEND);
+            if (label === "Dashed") {          // existing dashed lines get the panel dash / gap
+                paths = (it.typename === "CompoundPathItem") ? it.pathItems : [it];
+                for (j = 0; j < paths.length; j++) paths[j].strokeDashes = [CFG.DASH, CFG.GAP];
+            }
+            it.locked = lk;
+            res.ok++;
+        } catch (e10) { res.bad++; }
     }
     return res;
+}
+
+// ======================= run =======================
+var panelGfx = (readPayload() || {}).graphic || {};
+if ((CFG.DO_DASH || CFG.MOVE_ORIGINAL_DASHES) && !(Number(panelGfx.dash) > 0 && Number(panelGfx.gap) > 0)) {
+    var dashMsg = "Enter a dash and gap value greater than 0 in the panel.";
+    if (!fromHtmlUi) alert(dashMsg);
+    return makeResult(false, dashMsg, [dashMsg]);
 }
 
 // ======================= run =======================
