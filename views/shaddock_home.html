@@ -1184,7 +1184,64 @@
         });
     }
 
+    function organizeLayout(root) {
+    function $q(s) { return root.querySelector(s); }
+    function row(file) { return $q('button[data-jsx$="' + file + '.jsx"]').parentElement; }
+    function el(tag, css, text) {
+        var e = document.createElement(tag);
+        e.style.cssText = css;
+        if (text) e.textContent = text;
+        return e;
+    }
+
+    var home = $q("#loPanelClean"), settings = $q("#loPanelDim");
+    if (home.dataset.organized) return;
+    home.dataset.organized = "true";
+
+    // collect everything before rearranging
+    var actions = [
+        ["1. Clean plan", [row("sh_graphic_clean"), row("sh_text_clean")]],
+        ["2. Format text", [row("apply_standards"), row("align_vertical")]],
+        ["3. Colour", [row("apply_color"), row("apply_tint_fill")]]
+    ];
+    var graphics = $q("#loGfxOpts").parentElement.parentElement;
+    var libraries = $q("#loLibRooms").parentElement;
+    var standards = $q("#loSizeRooms").parentElement.parentElement.parentElement;
+    var colours = [$q("#loColorHex").parentElement, $q("#loTintHex").parentElement];
+
+    home.textContent = "";
+    actions.forEach(function (group) {
+        var card = el("div", "margin-bottom:10px; padding:10px; border:1px solid rgba(255,255,255,0.12); border-radius:6px;");
+        card.appendChild(el("div", "font-size:11px; font-weight:600; color:#cbd5e1;", group[0]));
+        group[1].forEach(function (r) {
+            r.style.cssText = "display:flex; flex-direction:column; gap:6px; margin-top:8px;";
+            r.querySelector("button[data-jsx]").style.cssText = "width:100%; padding:8px; font-size:12px;";
+            card.appendChild(r);
+        });
+        home.appendChild(card);
+    });
+
+    settings.textContent = "";
+    [["Graphics cleaning", [graphics]],
+     ["Text libraries", [libraries]],
+     ["Text standards and alignment", [standards]],
+     ["Colours", colours]].forEach(function (group, i) {
+        var box = el("details", "margin-bottom:8px; padding:8px 10px; border:1px solid rgba(255,255,255,0.12); border-radius:6px;");
+        box.open = (i === 0);
+        box.appendChild(el("summary", "cursor:pointer; font-size:12px; font-weight:600; color:#f1f5f9;", group[0]));
+        group[1].forEach(function (node) {
+            node.style.marginTop = "8px";
+            box.appendChild(node);
+        });
+        settings.appendChild(box);
+    });
+
+    $q("#loTabClean").textContent = "Home";
+    $q("#loTabDim").textContent = "Settings";
+}
+
     var panelRoot = document.getElementById("loPanelRoot") || document;
+    organizeLayout(panelRoot);
     bindTabs(panelRoot);
     bindStandardsInputs(panelRoot);
     bindLibraries(panelRoot);
