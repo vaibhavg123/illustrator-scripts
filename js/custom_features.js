@@ -1,52 +1,75 @@
 // js/custom_features.js
-// Dedicated feature controller for new/custom JSX workflows.
-// Keeps app.js clean as a universal runner.
-
+// Feature controller for custom JSX workflows. app.js stays the universal runner.
 (function () {
     function safeLog(message, type) {
         if (window.VGTools && typeof window.VGTools.log === "function") {
             window.VGTools.log(message, type || "info");
-            return;
-        }
-
-        // Fallback if window.VGTools is not attached yet
-        var box = document.getElementById("vgLogBox");
-        if (box) {
-            var line = document.createElement("div");
-            line.className = "log-entry log-" + (type || "info");
-            line.textContent = "[" + new Date().toLocaleTimeString() + "] " + String(message);
-            box.appendChild(line);
-            box.scrollTop = box.scrollHeight;
         } else {
             console.log("[VGTools]", message);
         }
     }
 
-    function safeRunScript(scriptPath, payload, doneCallback, actionLabel) {
+    function safeRunScript(scriptPath, payload, done, label) {
         if (window.VGTools && typeof window.VGTools.runScript === "function") {
-            window.VGTools.runScript(scriptPath, payload, doneCallback, actionLabel);
+            window.VGTools.runScript(scriptPath, payload, done, label);
             return;
         }
+        safeLog((label || scriptPath) + " -> VGTools runner not initialized yet.", "error");
+        if (typeof done === "function") done(null);
+    }
 
-        safeLog((actionLabel || scriptPath) + " -> VGTools runner not initialized yet.", "error");
-        if (typeof doneCallback === "function") {
-            doneCallback(null);
-        }
+    function byId(id) {
+        return document.getElementById(id);
+    }
+
+    function isChecked(id) {
+        var el = byId(id);
+        return !!(el && el.checked);
+    }
+
+    // Disables the buttons while a script runs; returns a function that restores them.
+    function setBusy(buttons, active, busyLabel) {
+        var list = buttons.filter(Boolean);
+        var label = active.textContent;
+        list.forEach(function (b) { b.disabled = true; });
+        active.textContent = busyLabel;
+        return function () {
+            list.forEach(function (b) { b.disabled = false; });
+            active.textContent = label;
+        };
     }
 
     function bindAccordionPair(headerId, contentId) {
-        var header = document.getElementById(headerId);
-        var content = document.getElementById(contentId);
+        var header = byId(headerId);
+        var content = byId(contentId);
         if (!header || !content) return;
 
-        header.onclick = function () {
-            var isOpen = header.classList.contains("active");
-            if (isOpen) {
-                header.classList.remove("active");
+        // Once open, remove the height limit so new content is never clipped
+        content.addEventListener("transitionend", function (e) {
+            if (e.target === content && e.propertyName === "max-height" && header.classList.contains("active")) {
+                content.style.maxHeight = "none";
+            }
+        });
+
+        function toggle() {
+            var open = !header.classList.contains("active");
+            content.style.maxHeight = content.scrollHeight + 25 + "px";
+            if (!open) {
+                content.offsetHeight; // apply the pixel height before animating to 0
                 content.style.maxHeight = "0px";
-            } else {
-                header.classList.add("active");
-                content.style.maxHeight = (content.scrollHeight + 25) + "px";
+            }
+            header.classList.toggle("active", open);
+            header.setAttribute("aria-expanded", String(open));
+        }
+
+        header.tabIndex = 0;
+        header.setAttribute("role", "button");
+        header.setAttribute("aria-expanded", String(header.classList.contains("active")));
+        header.onclick = toggle;
+        header.onkeydown = function (e) {
+            if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                toggle();
             }
         };
     }
@@ -54,32 +77,16 @@
     function bindHideGraphicsFeature() {
         bindAccordionPair("hideGraphicsHeader", "hideGraphicsContent");
 
-        var hideBtn = document.getElementById("btnRunHideGraphics");
-        var unhideBtn = document.getElementById("btnUnhideAll");
-
-        function setBusy(isBusy, activeLabel) {
-            if (hideBtn) {
-                hideBtn.disabled = isBusy;
-                hideBtn.innerText = isBusy && activeLabel === "hide" ? "Hiding..." : "Hide Selected";
-            }
-            if (unhideBtn) {
-                unhideBtn.disabled = isBusy;
-                unhideBtn.innerText = isBusy && activeLabel === "unhide" ? "Restoring..." : "Unhide All";
-            }
-        }
+        var hideBtn = byId("btnRunHideGraphics");
+        var unhideBtn = byId("btnUnhideAll");
 
         if (hideBtn) {
             hideBtn.onclick = function () {
-                var chkFill = document.getElementById("chkHideFill");
-                var chkText = document.getElementById("chkHideText");
-                var chkDashed = document.getElementById("chkHideDashed");
-                var chkOnlyLines = document.getElementById("chkHideOnlyLines");
-
                 var payload = {
-                    hideFill: chkFill ? chkFill.checked : false,
-                    hideText: chkText ? chkText.checked : false,
-                    hideDashed: chkDashed ? chkDashed.checked : false,
-                    hideOnlyLines: chkOnlyLines ? chkOnlyLines.checked : false
+                    hideFill: isChecked("chkHideFill"),
+                    hideText: isChecked("chkHideText"),
+                    hideDashed: isChecked("chkHideDashed"),
+                    hideOnlyLines: isChecked("chkHideOnlyLines")
                 };
 
                 if (!payload.hideFill && !payload.hideText && !payload.hideDashed && !payload.hideOnlyLines) {
@@ -87,68 +94,47 @@
                     return;
                 }
 
-                setBusy(true, "hide");
-                safeRunScript("jsx/hide_graphics.jsx", payload, function () {
-                    setBusy(false);
-                }, "Hide Graphics");
+                var restore = setBusy([hideBtn, unhideBtn], hideBtn, "Hiding...");
+                safeRunScript("jsx/hide_graphics.jsx", payload, restore, "Hide Graphics");
             };
         }
 
         if (unhideBtn) {
             unhideBtn.onclick = function () {
-                setBusy(true, "unhide");
-                safeRunScript("jsx/unhide_graphics.jsx", {}, function () {
-                    setBusy(false);
-                }, "Unhide All");
+                var restore = setBusy([hideBtn, unhideBtn], unhideBtn, "Restoring...");
+                safeRunScript("jsx/unhide_graphics.jsx", {}, restore, "Unhide All");
             };
         }
     }
 
-    // =========================================================
-    // TEMPLATE METHOD FOR FUTURE NEW .JSX + HTML CONTROLS
-    // =========================================================
+    // Template for future .jsx + HTML controls
     function bindTemplateFeature() {
         bindAccordionPair("templateToolHeader", "templateToolContent");
 
-        var runBtn = document.getElementById("btnTemplateRun");
-        var countInput = document.getElementById("templateCountInput");
-        var modeSelect = document.getElementById("templateModeSelect");
-
+        var runBtn = byId("btnTemplateRun");
         if (!runBtn) return;
 
         runBtn.onclick = function () {
-            var payload = {
-                count: countInput ? (Number(countInput.value) || 1) : 1,
-                mode: modeSelect ? modeSelect.value : "default"
-            };
+            var countInput = byId("templateCountInput");
+            var modeSelect = byId("templateModeSelect");
+            var count = countInput ? Number(countInput.value) : 1;
 
-            if (payload.count < 1) {
-                safeLog("Template Tool -> Count must be at least 1.", "warn");
+            if (!(count >= 1 && Math.floor(count) === count)) {
+                safeLog("Template Tool -> Count must be a whole number, 1 or more.", "warn");
                 return;
             }
 
-            runBtn.disabled = true;
-            var originalLabel = runBtn.innerText;
-            runBtn.innerText = "Running...";
-
-            safeRunScript(
-                "jsx/template_tool.jsx",
-                payload,
-                function () {
-                    runBtn.disabled = false;
-                    runBtn.innerText = originalLabel;
-                },
-                "Template Tool"
-            );
+            var payload = { count: count, mode: modeSelect ? modeSelect.value : "default" };
+            var restore = setBusy([runBtn], runBtn, "Running...");
+            safeRunScript("jsx/template_tool.jsx", payload, restore, "Template Tool");
         };
     }
 
     window.VGFeatureHandlers = {
-        initView: function (viewId, config) {
-            if (viewId === "home") {
-                bindHideGraphicsFeature();
-                bindTemplateFeature();
-            }
+        // Each binder skips controls that are not in the view, so any view id works
+        initView: function () {
+            bindHideGraphicsFeature();
+            bindTemplateFeature();
         }
     };
 })();
