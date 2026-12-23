@@ -15,6 +15,13 @@
     .top-bar :focus-visible, #view-container :focus-visible, #vgLogPanel button:focus-visible { outline: 2px solid #7cc4fa; outline-offset: 1px; }
 
     .footer-info { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px; padding: 6px 0; font-size: 10px; color: #9fb0c3; }
+    /* solid sticky header: content scrolls underneath it */
+    .top-bar { top: 0; z-index: 1000; isolation: isolate; background: var(--vg-bg, #1e293b); padding: 8px 10px 10px;
+        border: 1px solid rgba(255,255,255,0.12); border-radius: 0 0 10px 10px; box-shadow: 0 6px 12px rgba(0,0,0,0.35); }
+    .top-bar h3 { font-size: 14px; }
+    .top-bar .refresh-btn { min-height: 28px; border-radius: 6px; }
+    .top-bar .view-dropdown { min-height: 32px; border-radius: 6px; background: #0f172a; }
+    #view-container { position: relative; z-index: 0; }
 </style>
 
 <div class="top-bar">
@@ -59,3 +66,16 @@
 </div>
 
 <script src="js/jsx-buttons.js"></script>
+
+<script>
+// Start with the Activity Log minimised. Uses your own toggle button, so it can be reopened as usual.
+(function () {
+    function minimiseLog() {
+        var box = document.getElementById("vgLogBox");
+        var btn = document.getElementById("vgLogToggleBtn");
+        if (box && btn && box.offsetHeight > 0) btn.click();   // only if it is currently open
+    }
+    if (document.readyState === "complete") setTimeout(minimiseLog, 300);
+    else window.addEventListener("load", function () { setTimeout(minimiseLog, 300); });
+})();
+</script>
