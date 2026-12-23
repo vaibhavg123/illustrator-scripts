@@ -1,81 +1,35 @@
-<style>
-    /* same palette as views/layer_organizer.html; buttons keep your .tool-btn styling */
-    .top-bar { position: sticky; top: 0; z-index: 20; background: inherit; padding: 0 0 8px; margin-bottom: 0;
-        border-bottom: 1px solid rgba(255,255,255,0.12); }
-    .top-bar .header-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 6px; }
-    .top-bar h3 { margin: 0; font-size: 13px; color: #f1f5f9; }
-    .top-bar .refresh-btn { padding: 4px 10px; font-size: 11px; cursor: pointer; }
-    .top-bar .view-dropdown { width: 100%; box-sizing: border-box; padding: 4px 6px; font-size: 11px; cursor: pointer;
-        background: rgba(0,0,0,0.25); color: #f1f5f9; border: 1px solid rgba(255,255,255,0.16); border-radius: 4px; }
-    .top-bar .view-dropdown option { background: #1e293b; color: #f1f5f9; }
-
-    #view-container { margin-top: 0; padding-top: 0; }
-    #view-container > #loPanelRoot { margin-top: 0 !important; padding-top: 4px !important; }
-    #view-container button:disabled { cursor: wait; opacity: 0.55; }
-    .top-bar :focus-visible, #view-container :focus-visible, #vgLogPanel button:focus-visible { outline: 2px solid #7cc4fa; outline-offset: 1px; }
-
-    .footer-info { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px; padding: 6px 0; font-size: 10px; color: #9fb0c3; }
-    /* solid sticky header: content scrolls underneath it */
-    .top-bar { top: 0; z-index: 1000; isolation: isolate; background: var(--vg-bg, #1e293b); padding: 8px 10px 10px;
-        border: 1px solid rgba(255,255,255,0.12); border-radius: 0 0 10px 10px; box-shadow: 0 6px 12px rgba(0,0,0,0.35); }
-    .top-bar h3 { font-size: 14px; }
-    .top-bar .refresh-btn { min-height: 28px; border-radius: 6px; }
-    .top-bar .view-dropdown { min-height: 32px; border-radius: 6px; background: #0f172a; }
-    #view-container { position: relative; z-index: 0; }
-</style>
-
 <div class="top-bar">
     <div class="header-row">
         <h3>✨ VG Tools</h3>
-        <button type="button" id="refreshUiBtn" class="refresh-btn" title="Fetch latest UI & scripts">↻ Refresh UI</button>
+        <button type="button" id="refreshUiBtn" class="refresh-btn" title="Fetch latest UI and scripts">↻ Refresh UI</button>
     </div>
     <select id="viewSelector" class="view-dropdown" aria-label="Tool panel"></select>
-
-    <!-- Live JSX Progress Bar -->
     <div id="progressWrap" class="progress-wrap" role="status">
         <div class="progress-meta">
             <span id="progressText">Ready</span>
             <span id="progressPercent">0%</span>
         </div>
-        <div class="progress-track">
-            <div id="progressFill" class="progress-fill"></div>
-        </div>
+        <div class="progress-track"><div id="progressFill" class="progress-fill"></div></div>
     </div>
 </div>
 
-<!-- Dynamic HTML views load here -->
 <div id="view-container"></div>
 
 <div class="footer-info">
-    <div class="info">✨ Designed & Developed by VG!</div>
+    <div class="info">✨ Designed &amp; Developed by VG!</div>
     <div id="lastUpdatedText" class="last-updated">Syncing...</div>
 </div>
 
-<!-- Persistent Selectable Activity Log (Bottom of Panel) -->
-<div id="vgLogPanel" class="log-panel">
+<!-- Activity Log: starts minimised -->
+<div id="vgLogPanel" class="log-panel collapsed">
     <div id="vgLogResizer" class="log-resizer" title="Drag to resize log"></div>
     <div class="log-header">
         <span class="log-title">Activity Log</span>
         <div class="log-actions">
             <button type="button" id="vgLogCopyBtn" class="log-btn" title="Copy all log history">Copy</button>
             <button type="button" id="vgLogClearBtn" class="log-btn" title="Clear log">Clear</button>
-            <button type="button" id="vgLogToggleBtn" class="log-btn" title="Collapse/Expand">▼</button>
+            <button type="button" id="vgLogToggleBtn" class="log-btn" title="Collapse or expand">▲</button>
         </div>
     </div>
     <div id="vgLogBox" class="log-box"></div>
 </div>
-
-<script src="js/jsx-buttons.js"></script>
-
-<script>
-// Start with the Activity Log minimised. Uses your own toggle button, so it can be reopened as usual.
-(function () {
-    function minimiseLog() {
-        var box = document.getElementById("vgLogBox");
-        var btn = document.getElementById("vgLogToggleBtn");
-        if (box && btn && box.offsetHeight > 0) btn.click();   // only if it is currently open
-    }
-    if (document.readyState === "complete") setTimeout(minimiseLog, 300);
-    else window.addEventListener("load", function () { setTimeout(minimiseLog, 300); });
-})();
-</script>
