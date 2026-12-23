@@ -1,25 +1,18 @@
 <style>
-    .top-bar { position: sticky; top: 0; z-index: 20; background: #1e293b; padding: 8px 8px 10px; border-bottom: 1px solid rgba(255,255,255,0.14); }
-    .top-bar .header-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
-    .top-bar h3 { margin: 0; font-size: 14px; color: #f1f5f9; }
-    .top-bar .refresh-btn { min-height: 28px; padding: 4px 10px; font-size: 11px; cursor: pointer; }
-    .view-label { display: block; margin-bottom: 3px; font-size: 10px; color: #9fb0c3; }
-    .top-bar .view-dropdown { width: 100%; box-sizing: border-box; min-height: 32px; padding: 4px 8px; font-size: 12px;
-        background: #0f172a; color: #f1f5f9; border: 1px solid rgba(255,255,255,0.22); border-radius: 6px; cursor: pointer; }
+    /* same palette as views/layer_organizer.html; buttons keep your .tool-btn styling */
+    .top-bar { position: sticky; top: 0; z-index: 20; background: inherit; padding: 0 0 8px; margin-bottom: 10px;
+        border-bottom: 1px solid rgba(255,255,255,0.12); }
+    .top-bar .header-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 6px; }
+    .top-bar h3 { margin: 0; font-size: 13px; color: #f1f5f9; }
+    .top-bar .refresh-btn { padding: 4px 10px; font-size: 11px; cursor: pointer; }
+    .top-bar .view-dropdown { width: 100%; box-sizing: border-box; padding: 4px 6px; font-size: 11px; cursor: pointer;
+        background: rgba(0,0,0,0.25); color: #f1f5f9; border: 1px solid rgba(255,255,255,0.16); border-radius: 4px; }
+    .top-bar .view-dropdown option { background: #1e293b; color: #f1f5f9; }
 
-    #view-container { padding: 8px; }
-    #view-container button { min-height: 28px; cursor: pointer; border-radius: 6px; }
     #view-container button:disabled { cursor: wait; opacity: 0.55; }
-    #view-container button[data-jsx], #view-container button[data-run-jsx] { width: 100%; min-height: 34px; font-size: 12px; }
-    #view-container input:not([type="checkbox"]), #view-container select { min-height: 28px; }
-    #view-container label { line-height: 1.5; }
-    #view-container summary { min-height: 24px; line-height: 24px; }
+    .top-bar :focus-visible, #view-container :focus-visible, #vgLogPanel button:focus-visible { outline: 2px solid #7cc4fa; outline-offset: 1px; }
 
-    .top-bar button:focus-visible, .top-bar select:focus-visible,
-    #view-container :focus-visible, #vgLogPanel button:focus-visible { outline: 2px solid #7cc4fa; outline-offset: 2px; }
-
-    .footer-info { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px; padding: 6px 8px; font-size: 10px; color: #9fb0c3; }
-    #vgLogPanel .log-btn { min-width: 28px; min-height: 24px; cursor: pointer; }
+    .footer-info { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px; padding: 6px 0; font-size: 10px; color: #9fb0c3; }
 </style>
 
 <div class="top-bar">
@@ -27,8 +20,7 @@
         <h3>✨ VG Tools</h3>
         <button type="button" id="refreshUiBtn" class="refresh-btn" title="Fetch latest UI & scripts">↻ Refresh UI</button>
     </div>
-    <label for="viewSelector" class="view-label">Tool panel</label>
-    <select id="viewSelector" class="view-dropdown"></select>
+    <select id="viewSelector" class="view-dropdown" aria-label="Tool panel"></select>
 
     <!-- Live JSX Progress Bar -->
     <div id="progressWrap" class="progress-wrap" role="status">
