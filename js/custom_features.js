@@ -138,3 +138,49 @@
         }
     };
 })();
+
+// Match the panel to Illustrator's interface colour, and follow theme changes
+(function () {
+    if (typeof window.CSInterface !== "function") return;
+    var cs = new CSInterface();
+
+    function applyTheme() {
+        try {
+            var c = cs.getHostEnvironment().appSkinInfo.panelBackgroundColor.color;
+            var light = (c.red + c.green + c.blue) / 3 > 128;
+            var shade = function (n) {
+                return "rgb(" + [c.red, c.green, c.blue].map(function (v) {
+                    return Math.max(0, Math.min(255, Math.round(v + n)));
+                }).join(",") + ")";
+            };
+            var vars = {
+                bg: shade(0),
+                deep: shade(light ? 14 : -12),
+                card: shade(light ? -12 : 14),
+                line: shade(light ? -40 : 32),
+                text: light ? "#1f1f1f" : "#f0f0f0",
+                muted: light ? "#4a4a4a" : "#b4b4b4",
+                focus: light ? "#005a9e" : "#7cc4fa"
+            };
+            Object.keys(vars).forEach(function (k) {
+                document.documentElement.style.setProperty("--vg-" + k, vars[k]);
+            });
+
+            // The log stays dark on light themes so its message colours remain readable
+            var style = document.getElementById("vg-theme-log");
+            if (!style) {
+                style = document.createElement("style");
+                style.id = "vg-theme-log";
+                document.head.appendChild(style);
+            }
+            style.textContent = light
+                ? ".log-panel{--vg-deep:#1e1e1e;--vg-card:#333;--vg-line:#4a4a4a;--vg-text:#eee;--vg-muted:#aaa;color:#eee}"
+                : "";
+        } catch (e) {
+            console.log("[VGTools] Theme sync failed", e);
+        }
+    }
+
+    cs.addEventListener(CSInterface.THEME_COLOR_CHANGED_EVENT, applyTheme);
+    applyTheme();
+})();
