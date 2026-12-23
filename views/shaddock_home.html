@@ -47,7 +47,7 @@
                     <label style="display:flex; align-items:center; gap:5px; font-size:11px; color:#cbd5e1; cursor:pointer;" title="Images, symbols, meshes ... go to Lines"><input id="loGfxOther" type="checkbox" style="margin:0;" checked /> Everything else (not text)</label>
                 </div>
                 <div style="display:grid; grid-template-columns:1fr 54px 54px; gap:6px; align-items:center; margin-top:8px;">
-                    <label for="loGfxDash" style="font-size:11px; color:#cbd5e1;" title="Applies to converted broken dashes">Converted dash / gap (pt)</label>
+                    <label for="loGfxDash" style="font-size:11px; color:#cbd5e1;" title="Applies to converted broken dashes">Dash / gap (pt)</label>
                     <input id="loGfxDash" type="text" inputmode="decimal" value="3" autocomplete="off" title="Dash (pt)" style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;" />
                     <input id="loGfxGap" type="text" inputmode="decimal" value="2" autocomplete="off" title="Gap (pt)" style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;" />
                 </div>
@@ -71,7 +71,7 @@
         <div style="margin-top:12px; padding-top:10px; border-top:1px solid rgba(255,255,255,0.12);">
             <h4 style="margin:0;">Plan Text Sorter</h4>
             <p style="margin:6px 0 0; font-size:10px; line-height:1.45; color:#9fb0c3;">
-                Text libraries are read from the two boxes below (one entry per line, exact whole-text match, not case sensitive).
+                Text libraries are read from the thee boxes below (one entry per line, exact whole-text match, not case sensitive).
                 <strong style="color:#cbd5e1;">Find = Replace</strong> renames and sorts, <strong style="color:#cbd5e1;">Find</strong> only sorts.
                 Lines starting with # are ignored. Edits are saved automatically.
             </p>
@@ -477,6 +477,17 @@
         "POCKET OFFICE",
         "WIC = W.I.C."
     ];
+    var DEFAULT_ROOMS2_LIB = [
+        "First Floor",
+        "1st Floor = First Floor",
+        "Second Floor",
+        "2nd Floor = Second Floor",
+        "Third Floor",
+        "Basement",
+        "Lower Level",
+        "Upper Level",
+        "Main Level"
+    ];
     var DEFAULT_SMALL_LIB = [
         "OPT. SLIDING DOORS",
         "OPT. CAB",
@@ -633,22 +644,23 @@
         var savedRooms = storeGet(LIB_STORE_ROOMS);
         var savedSmall = storeGet(LIB_STORE_SMALL);
         var savedRooms2 = storeGet(LIB_STORE_ROOMS2);
-        if (rooms2) rooms2.value = (savedRooms2 !== null && savedRooms2 !== undefined) ? savedRooms2 : "";
         rooms.value = (savedRooms !== null && savedRooms !== undefined) ? savedRooms : DEFAULT_ROOMS_LIB.join("\n");
+        rooms2.value = (savedRooms2 !== null && savedRooms2 !== undefined) ? savedRooms2 : DEFAULT_ROOMS2_LIB.join("\n");
         small.value = (savedSmall !== null && savedSmall !== undefined) ? savedSmall : DEFAULT_SMALL_LIB.join("\n");
         refreshCounts();
 
         rooms.addEventListener("input", function () { storeSet(LIB_STORE_ROOMS, rooms.value); refreshCounts(); });
+        rooms2.addEventListener("input", function () { storeSet(LIB_STORE_ROOMS2, rooms2.value); refreshCounts(); });
         small.addEventListener("input", function () { storeSet(LIB_STORE_SMALL, small.value); refreshCounts(); });
-        if (rooms2) rooms2.addEventListener("input", function () { storeSet(LIB_STORE_ROOMS2, rooms2.value); refreshCounts(); });
-
+        
         if (resetBtn) {
             resetBtn.addEventListener("click", function () {
                 rooms.value = DEFAULT_ROOMS_LIB.join("\n");
                 small.value = DEFAULT_SMALL_LIB.join("\n");
-                if (rooms2) { rooms2.value = ""; storeSet(LIB_STORE_ROOMS2, ""); }
+                rooms2.value = DEFAULT_ROOMS2_LIB.join("\n");
                 storeSet(LIB_STORE_ROOMS, rooms.value);
                 storeSet(LIB_STORE_SMALL, small.value);
+                storeSet(LIB_STORE_ROOMS2, rooms2.value);            
                 refreshCounts();
                 logMsg("[Text Libraries] Reset to defaults.", "info");
             });
