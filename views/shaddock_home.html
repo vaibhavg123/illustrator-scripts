@@ -1123,6 +1123,7 @@
         root.addEventListener("click", function (e) {
             var btn = e.target.closest("button[data-jsx]");
             if (!btn) return;
+            e.stopPropagation();   // only this handler runs the script
 
             var jsxPath = (btn.getAttribute("data-jsx") || "").trim();
             if (!jsxPath) return;
