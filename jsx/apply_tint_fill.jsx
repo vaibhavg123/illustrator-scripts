@@ -7,7 +7,7 @@
 
 function vgTintFillCopy(hex, opacity, fromPanel) {
     function report(ok, message) {
-        if (!fromPanel && !ok) alert(message);
+        if (!ok) alert(message); 
         return '{"ok":' + ok + ',"message":"' + message + '"}';
     }
 
