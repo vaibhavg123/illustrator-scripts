@@ -699,8 +699,13 @@
         function syncDependents() {                // white fills only make sense with Fill; dash/gap only with Convert
             var fill = root.querySelector("#loGfxFill"), white = root.querySelector("#loGfxWhite");
             var conv = root.querySelector("#loGfxConvert"), dash = root.querySelector("#loGfxDash"), gap = root.querySelector("#loGfxGap");
+            var exist = root.querySelector("#loGfxExisting");
             if (white && fill) { white.disabled = !fill.checked; if (white.parentElement) white.parentElement.style.opacity = fill.checked ? "1" : "0.45"; }
-            if (dash && gap && conv) { dash.disabled = gap.disabled = !conv.checked; dash.style.opacity = gap.style.opacity = conv.checked ? "1" : "0.45"; }
+            if (dash && gap && conv && exist) {
+                var on = conv.checked || exist.checked;
+                dash.disabled = gap.disabled = !on;
+                dash.style.opacity = gap.style.opacity = on ? "1" : "0.45";
+            }
         }
         function save() { storeSet(GFX_STORE, JSON.stringify(getGraphicPayload(root))); syncDependents(); }
         for (i = 0; i < GFX_MAP.length; i++) {
@@ -734,8 +739,8 @@
         }
         var d = parseFloat(sanitizeNumberInput((scope.querySelector("#loGfxDash") || {}).value));
         var g = parseFloat(sanitizeNumberInput((scope.querySelector("#loGfxGap") || {}).value));
-        out.dash = (isFinite(d) && d > 0) ? d : 3;
-        out.gap = (isFinite(g) && g > 0) ? g : 2;
+        out.dash = (isFinite(d) && d > 0) ? d : null;
+        out.gap = (isFinite(g) && g > 0) ? g : null;
         return out;
     }
 
