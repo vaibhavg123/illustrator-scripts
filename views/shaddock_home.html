@@ -1,4 +1,32 @@
 <!-- views/layer_organizer.html -->
+<style>
+    /* paste at the very top of views/layer_organizer.html */
+    #loPanelRoot { padding: 8px 0; background: transparent; border: 0; box-shadow: none; }
+
+    /* tabs: one clear segmented bar */
+    #loTabBar { padding: 3px !important; border: 1px solid rgba(255,255,255,0.12) !important; border-radius: 8px; background: rgba(0,0,0,0.25); }
+    #loTabBar button { min-height: 30px; border: 0; border-radius: 6px; font-size: 12px !important; background: transparent; color: #9fb0c3; cursor: pointer; }
+    #loTabBar button[aria-selected="true"] { background: #7cc4fa; color: #0f172a; font-weight: 600; }
+
+    /* cards and collapsible sections */
+    #loPanelClean > div, #loPanelDim > details { background: rgba(255,255,255,0.03); border-radius: 8px !important; }
+    #loPanelDim summary { min-height: 26px; line-height: 26px; }
+    #loPanelDim details[open] > summary { color: #7cc4fa !important; }
+
+    /* every script button looks the same */
+    #loPanelClean button[data-jsx], #loPanelClean button[data-run-jsx] {
+        width: 100%; min-height: 34px; margin: 0; padding: 6px 10px !important; font-size: 12px !important;
+        text-align: left; border-radius: 6px; cursor: pointer; }
+    #loPanelClean button:hover:not(:disabled) { filter: brightness(1.2); }
+    #loPanelClean button:disabled { cursor: wait; opacity: 0.55; }
+
+    /* easier inputs */
+    #loPanelRoot input:not([type="checkbox"]), #loPanelRoot select { min-height: 28px; border-radius: 6px !important; }
+    #loPanelRoot input[type="checkbox"] { width: 14px; height: 14px; flex: none; accent-color: #7cc4fa; }
+    #loPanelRoot textarea { border-radius: 6px !important; }
+    #loGfxOpts { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)) !important; }
+    #loPanelRoot :focus-visible { outline: 2px solid #7cc4fa; outline-offset: 1px; }
+</style>
 <div id="loPanelRoot" class="custom-card">
     <div id="loTabBar" style="display:flex; gap:4px; margin-bottom:10px; border-bottom:1px solid rgba(255,255,255,0.12); padding-bottom:6px;">
         <button type="button" id="loTabClean" class="tool-btn" data-tab="clean" style="flex:1; padding:6px 6px; font-size:11px;">
