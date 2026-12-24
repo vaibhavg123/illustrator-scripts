@@ -1,0 +1,1307 @@
+<!-- views/layer_organizer.html -->
+<style>
+    /* paste at the very top of views/layer_organizer.html */
+    #loPanelRoot { padding: 8px 0; background: transparent; border: 0; box-shadow: none; }
+
+    /* tabs: one clear segmented bar */
+    #loTabBar { padding: 3px !important; border: 1px solid rgba(255,255,255,0.12) !important; border-radius: 8px; background: rgba(0,0,0,0.25); }
+    #loTabBar button { min-height: 30px; border: 0; border-radius: 6px; font-size: 12px !important; background: transparent; color: #9fb0c3; cursor: pointer; }
+    #loTabBar button[aria-selected="true"] { background: #7cc4fa; color: #0f172a; font-weight: 600; }
+
+    /* cards and collapsible sections */
+    #loPanelClean > div, #loPanelDim > details { background: rgba(255,255,255,0.03); border-radius: 8px !important; }
+    #loPanelDim summary { min-height: 26px; line-height: 26px; }
+    #loPanelDim details[open] > summary { color: #7cc4fa !important; }
+
+    /* every script button looks the same */
+    #loPanelClean button[data-jsx], #loPanelClean button[data-run-jsx] {
+        width: 100%; min-height: 34px; margin: 0; padding: 6px 10px !important; font-size: 12px !important;
+        text-align: left; border-radius: 6px; cursor: pointer; }
+    #loPanelClean button:hover:not(:disabled) { filter: brightness(1.2); }
+    #loPanelClean button:disabled { cursor: wait; opacity: 0.55; }
+
+    /* easier inputs */
+    #loPanelRoot input:not([type="checkbox"]), #loPanelRoot select { min-height: 28px; border-radius: 6px !important; }
+    #loPanelRoot input[type="checkbox"] { width: 14px; height: 14px; flex: none; accent-color: #7cc4fa; }
+    #loPanelRoot textarea { border-radius: 6px !important; }
+    #loGfxOpts { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)) !important; }
+    #loPanelRoot :focus-visible { outline: 2px solid #7cc4fa; outline-offset: 1px; }
+</style>
+<div id="loPanelRoot" class="custom-card">
+    <div id="loTabBar" style="display:flex; gap:4px; margin-bottom:10px; border-bottom:1px solid rgba(255,255,255,0.12); padding-bottom:6px;">
+        <button type="button" id="loTabClean" class="tool-btn" data-tab="clean" style="flex:1; padding:6px 6px; font-size:11px;">
+            Auto Clean PDF
+        </button>
+        <button type="button" id="loTabDim" class="tool-btn secondary" data-tab="dim" style="flex:1; padding:6px 6px; font-size:11px;">
+            Dimensions & Text
+        </button>
+        <button type="button" id="loTabScale" class="tool-btn secondary" data-tab="scale" style="flex:1; padding:6px 6px; font-size:11px;">
+            Scale %
+        </button>
+    </div>
+
+    <!-- TAB 1: AUTO CLEAN PDF FILE -->
+    <div id="loPanelClean" data-tab-panel="clean">
+        <h4>Auto Clean PDF File</h4>
+        <!-- Plan Graphics Sorter -->
+        <div style="margin-top:12px; padding-top:10px; border-top:1px solid rgba(255,255,255,0.12);">
+            <h4 style="margin:0;">Plan Graphics Sorter</h4>
+            <ul style="margin:6px 0 0; padding-left:16px; font-size:10px; line-height:1.45; color:#9fb0c3;">
+                <li><strong style="color:#cbd5e1;">Dashed:</strong> Optionally chains broken dash pieces into real dashed strokes (broken originals kept hidden). Lines that already have a dash stroke are moved to <em>Dashed</em> too.</li>
+                <li><strong style="color:#cbd5e1;">Hatch:</strong> Groups parallel diagonal strokes &amp; pattern fills into <em>Hatch</em>.</li>
+                <li><strong style="color:#cbd5e1;">Fill:</strong> Moves all filled-colour graphics to <em>Fill</em>.</li>
+                <li><strong style="color:#cbd5e1;">Zero Size / Zero Stroke:</strong> Stray zero-size objects and invisible (no / 0 pt stroke) paths go to their own layers.</li>
+                <li><strong style="color:#cbd5e1;">Lines:</strong> Moves all remaining stroked lines (and other non-text objects) to <em>Lines</em>. Guides &amp; clip masks stay untouched.</li>
+            </ul>
+
+            <!-- Clean parameters (check boxes) -->
+            <div style="margin-top:10px; padding:8px; background:rgba(0,0,0,0.18); border:1px solid rgba(255,255,255,0.1); border-radius:4px;">
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:6px;">
+                    <span style="font-size:11px; color:#cbd5e1; font-weight:600;">Clean parameters</span>
+                    <span style="display:flex; gap:4px;">
+                        <button type="button" id="loGfxAll" class="tool-btn secondary" style="padding:2px 8px; font-size:10px;">All</button>
+                        <button type="button" id="loGfxNone" class="tool-btn secondary" style="padding:2px 8px; font-size:10px;">None</button>
+                    </span>
+                </div>
+                <div id="loGfxOpts" style="display:grid; grid-template-columns:1fr 1fr; gap:6px 10px; margin-top:7px;">
+                    <label style="display:flex; align-items:center; gap:5px; font-size:11px; color:#cbd5e1; cursor:pointer;" title="Chain broken dash pieces into one real dashed stroke (originals kept on a hidden layer)"><input id="loGfxConvert" type="checkbox" style="margin:0;"/> Convert broken dashes</label>
+                    <label style="display:flex; align-items:center; gap:5px; font-size:11px; color:#cbd5e1; cursor:pointer;" title="Lines that already have a dash stroke go to Dashed"><input id="loGfxExisting" type="checkbox" style="margin:0;" checked /> Move existing dashed lines</label>
+                    <label style="display:flex; align-items:center; gap:5px; font-size:11px; color:#cbd5e1; cursor:pointer;" title="Parallel diagonal strokes and pattern fills"><input id="loGfxHatch" type="checkbox" style="margin:0;" checked /> Hatch</label>
+                    <label style="display:flex; align-items:center; gap:5px; font-size:11px; color:#cbd5e1; cursor:pointer;" title="All filled objects go to Fill"><input id="loGfxFill" type="checkbox" style="margin:0;" checked /> Fill colour graphics</label>
+                    <label style="display:flex; align-items:center; gap:5px; font-size:11px; color:#cbd5e1; cursor:pointer;" title="Also move white-filled objects to Fill"><input id="loGfxWhite" type="checkbox" style="margin:0;" checked /> &nbsp;&nbsp;incl. white fills</label>
+                    <label style="display:flex; align-items:center; gap:5px; font-size:11px; color:#cbd5e1; cursor:pointer;" title="Stray objects with width and height ~0"><input id="loGfxZeroSize" type="checkbox" style="margin:0;" checked /> Zero-size objects</label>
+                    <label style="display:flex; align-items:center; gap:5px; font-size:11px; color:#cbd5e1; cursor:pointer;" title="Unfilled paths with no stroke or a 0 pt stroke"><input id="loGfxZeroStroke" type="checkbox" style="margin:0;" checked /> Zero-stroke / invisible paths</label>
+                    <label style="display:flex; align-items:center; gap:5px; font-size:11px; color:#cbd5e1; cursor:pointer;" title="All other stroked lines go to Lines"><input id="loGfxLines" type="checkbox" style="margin:0;" checked /> Remaining lines</label>
+                    <label style="display:flex; align-items:center; gap:5px; font-size:11px; color:#cbd5e1; cursor:pointer;" title="Images, symbols, meshes ... go to Lines"><input id="loGfxOther" type="checkbox" style="margin:0;" checked /> Everything else (not text)</label>
+                </div>
+                <div style="display:grid; grid-template-columns:1fr 54px 54px; gap:6px; align-items:center; margin-top:8px;">
+                    <label for="loGfxDash" style="font-size:11px; color:#cbd5e1;" title="Applies to converted broken dashes">Dash / gap (pt)</label>
+                    <input id="loGfxDash" type="text" inputmode="decimal" value="4" autocomplete="off" title="Dash (pt)" style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;" />
+                    <input id="loGfxGap" type="text" inputmode="decimal" value="2" autocomplete="off" title="Gap (pt)" style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;" />
+                </div>
+            </div>
+
+            <div class="action-btn-row" style="display:flex; flex-direction:column; align-items:flex-start; gap:8px; margin-top:10px;">
+                <button type="button" class="tool-btn secondary" data-jsx="jsx/sh_graphic_clean.jsx">Clean Graphics</button>
+
+                <div class="lo-loading-below" style="display:none; width:100%;">
+                    <div class="lo-progress-wrap" style="height:4px; width:100%; background:rgba(255,255,255,0.1); border-radius:999px; overflow:hidden;">
+                        <div class="lo-progress-bar" style="height:100%; width:20%; background:#7cc4fa; border-radius:999px; transition:width 0.25s ease;"></div>
+                    </div>
+                </div>
+
+                <p class="lo-status" style="display:none; margin:0; font-size:11px; color:#9fb0c3;"></p>
+                <pre class="lo-log" style="display:none; width:100%; box-sizing:border-box; max-height:140px; overflow:auto; margin:0; padding:6px 8px; font-size:10px; line-height:1.35; background:rgba(0,0,0,0.28); border:1px solid rgba(255,255,255,0.1); border-radius:4px; color:#cbd5e1; white-space:pre-wrap;"></pre>
+            </div>
+        </div>
+
+        <!-- Plan Text Sorter (libraries live HERE, not in the .jsx) -->
+        <div style="margin-top:12px; padding-top:10px; border-top:1px solid rgba(255,255,255,0.12);">
+            <h4 style="margin:0;">Plan Text Sorter</h4>
+            <p style="margin:6px 0 0; font-size:10px; line-height:1.45; color:#9fb0c3;">
+                Text libraries are read from the thee boxes below (one entry per line, exact whole-text match, not case sensitive).
+                <strong style="color:#cbd5e1;">Find = Replace</strong> renames and sorts, <strong style="color:#cbd5e1;">Find</strong> only sorts.
+                Lines starting with # are ignored. Edits are saved automatically.
+            </p>
+
+            <!-- Room Names library -->
+            <div style="display:flex; align-items:center; justify-content:space-between; margin-top:8px;">
+                <label for="loLibRooms" style="font-size:11px; color:#cbd5e1;">Room Names library</label>
+                <span id="loLibRoomsCount" style="font-size:10px; color:#9fb0c3;">0 entries</span>
+            </div>
+            <textarea id="loLibRooms" rows="9" spellcheck="false" autocomplete="off" wrap="off" title="Room Names library: one entry per line"
+                style="width:100%; box-sizing:border-box; margin-top:3px; padding:5px 7px; font-size:10px; line-height:1.4; font-family:Consolas, Menlo, monospace; resize:vertical; white-space:pre; overflow:auto; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;"></textarea>
+
+            <!-- Secondary Room Names library -->
+            <div style="display:flex; align-items:center; justify-content:space-between; margin-top:8px;">
+                <label for="loLibRooms2" style="font-size:11px; color:#cbd5e1;">Secondary Room Names library</label>
+                <span id="loLibRooms2Count" style="font-size:10px; color:#9fb0c3;">0 entries</span>
+            </div>
+            <textarea id="loLibRooms2" rows="5" spellcheck="false" autocomplete="off" wrap="off" title="Secondary Room Names library: one entry per line"
+                placeholder="Secondary names, one per line (same format).&#10;They are treated as room names but sorted to their own layer (Room Names 2) with their own text standards."
+                style="width:100%; box-sizing:border-box; margin-top:3px; padding:5px 7px; font-size:10px; line-height:1.4; font-family:Consolas, Menlo, monospace; resize:vertical; white-space:pre; overflow:auto; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;"></textarea>
+
+            <!-- Small library -->
+            <div style="display:flex; align-items:center; justify-content:space-between; margin-top:8px;">
+                <label for="loLibSmall" style="font-size:11px; color:#cbd5e1;">Small library</label>
+                <span id="loLibSmallCount" style="font-size:10px; color:#9fb0c3;">0 entries</span>
+            </div>
+            <textarea id="loLibSmall" rows="7" spellcheck="false" autocomplete="off" wrap="off" title="Small library: one entry per line"
+                style="width:100%; box-sizing:border-box; margin-top:3px; padding:5px 7px; font-size:10px; line-height:1.4; font-family:Consolas, Menlo, monospace; resize:vertical; white-space:pre; overflow:auto; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;"></textarea>
+
+            <div style="display:flex; gap:6px; margin-top:6px;">
+                <button type="button" id="loLibReset" class="tool-btn secondary" style="padding:4px 10px; font-size:10px;">Reset all to defaults</button>
+            </div>
+
+            <div class="action-btn-row" style="display:flex; flex-direction:column; align-items:flex-start; gap:8px; margin-top:10px;">
+                <button type="button" class="tool-btn secondary" data-jsx="jsx/sh_text_clean.jsx">Clean Texts</button>
+
+                <div class="lo-loading-below" style="display:none; width:100%;">
+                    <div class="lo-progress-wrap" style="height:4px; width:100%; background:rgba(255,255,255,0.1); border-radius:999px; overflow:hidden;">
+                        <div class="lo-progress-bar" style="height:100%; width:20%; background:#7cc4fa; border-radius:999px; transition:width 0.25s ease;"></div>
+                    </div>
+                </div>
+
+                <p class="lo-status" style="display:none; margin:0; font-size:11px; color:#9fb0c3;"></p>
+                <pre class="lo-log" style="display:none; width:100%; box-sizing:border-box; max-height:140px; overflow:auto; margin:0; padding:6px 8px; font-size:10px; line-height:1.35; background:rgba(0,0,0,0.28); border:1px solid rgba(255,255,255,0.1); border-radius:4px; color:#cbd5e1; white-space:pre-wrap;"></pre>
+            </div>
+        </div>
+    </div>
+
+    <!-- TAB 2: DIMENSIONS & TEXT -->
+    <div id="loPanelDim" data-tab-panel="dim" style="display:none;">
+        <h4>Dimensions & Text Standards</h4>
+
+        <div style="display:flex; flex-direction:column; gap:8px; margin-top:10px;">
+            <div style="font-size:10px; color:#9fb0c3; padding:0 2px;">Per layer: size (pt), font family, font style</div>
+
+            <!-- Room Names -->
+            <div style="display:flex; flex-direction:column; gap:5px; padding-bottom:8px; border-bottom:1px solid rgba(255,255,255,0.08);">
+                <div style="display:grid; grid-template-columns:1fr 64px; gap:6px; align-items:center;">
+                    <label for="loSizeRooms" style="font-size:11px; color:#cbd5e1;">Room Names</label>
+                    <input id="loSizeRooms" type="text" inputmode="decimal" value="10" autocomplete="off" title="Size (pt)"
+                        style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;" />
+                </div>
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
+                    <select id="loFontRooms" title="Font Family" style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;"><option value="Arial" style="background:#1e293b; color:#f1f5f9;">Arial</option><option value="Garamond" style="background:#1e293b; color:#f1f5f9;" selected>Garamond</option><option value="Century Gothic" style="background:#1e293b; color:#f1f5f9;">Century Gothic</option></select>
+                    <select id="loStyleRooms" title="Font Style" style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;"><option value="Regular" style="background:#1e293b; color:#f1f5f9;" selected>Regular</option><option value="Bold" style="background:#1e293b; color:#f1f5f9;">Bold</option><option value="Italic" style="background:#1e293b; color:#f1f5f9;">Italic</option><option value="Narrow" style="background:#1e293b; color:#f1f5f9;">Narrow</option></select>
+                </div>
+            </div>
+
+            <!-- Room Names 2 (secondary) -->
+            <div style="display:flex; flex-direction:column; gap:5px; padding-bottom:8px; border-bottom:1px solid rgba(255,255,255,0.08);">
+                <div style="display:grid; grid-template-columns:1fr 64px; gap:6px; align-items:center;">
+                    <label for="loSizeRooms2" style="font-size:11px; color:#cbd5e1;">Room Names 2 (secondary)</label>
+                    <input id="loSizeRooms2" type="text" inputmode="decimal" value="8" autocomplete="off" title="Size (pt)"
+                        style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;" />
+                </div>
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
+                    <select id="loFontRooms2" title="Font Family" style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;"><option value="Arial" style="background:#1e293b; color:#f1f5f9;">Arial</option><option value="Garamond" style="background:#1e293b; color:#f1f5f9;" selected>Garamond</option><option value="Century Gothic" style="background:#1e293b; color:#f1f5f9;">Century Gothic</option></select>
+                    <select id="loStyleRooms2" title="Font Style" style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;"><option value="Regular" style="background:#1e293b; color:#f1f5f9;" selected>Regular</option><option value="Bold" style="background:#1e293b; color:#f1f5f9;">Bold</option><option value="Italic" style="background:#1e293b; color:#f1f5f9;">Italic</option><option value="Narrow" style="background:#1e293b; color:#f1f5f9;">Narrow</option></select>
+                </div>
+            </div>
+
+            <!-- Dimensions -->
+            <div style="display:flex; flex-direction:column; gap:5px; padding-bottom:8px; border-bottom:1px solid rgba(255,255,255,0.08);">
+                <div style="display:grid; grid-template-columns:1fr 64px; gap:6px; align-items:center;">
+                    <label for="loSizeDims" style="font-size:11px; color:#cbd5e1;">Dimensions</label>
+                    <input id="loSizeDims" type="text" inputmode="decimal" value="8" autocomplete="off" title="Size (pt)"
+                        style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;" />
+                </div>
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
+                    <select id="loFontDims" title="Font Family" style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;"><option value="Arial" style="background:#1e293b; color:#f1f5f9;">Arial</option><option value="Garamond" style="background:#1e293b; color:#f1f5f9;" selected>Garamond</option><option value="Century Gothic" style="background:#1e293b; color:#f1f5f9;">Century Gothic</option></select>
+                    <select id="loStyleDims" title="Font Style" style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;"><option value="Regular" style="background:#1e293b; color:#f1f5f9;" selected>Regular</option><option value="Bold" style="background:#1e293b; color:#f1f5f9;">Bold</option><option value="Italic" style="background:#1e293b; color:#f1f5f9;">Italic</option><option value="Narrow" style="background:#1e293b; color:#f1f5f9;">Narrow</option></select>
+                </div>
+            </div>
+
+            <!-- Ceiling Height -->
+            <div style="display:flex; flex-direction:column; gap:5px; padding-bottom:8px; border-bottom:1px solid rgba(255,255,255,0.08);">
+                <div style="display:grid; grid-template-columns:1fr 64px; gap:6px; align-items:center;">
+                    <label for="loSizeCeiling" style="font-size:11px; color:#cbd5e1;">Ceiling Height</label>
+                    <input id="loSizeCeiling" type="text" inputmode="decimal" value="6" autocomplete="off" title="Size (pt)"
+                        style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;" />
+                </div>
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
+                    <select id="loFontCeiling" title="Font Family" style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;"><option value="Arial" style="background:#1e293b; color:#f1f5f9;">Arial</option><option value="Garamond" style="background:#1e293b; color:#f1f5f9;" selected>Garamond</option><option value="Century Gothic" style="background:#1e293b; color:#f1f5f9;">Century Gothic</option></select>
+                    <select id="loStyleCeiling" title="Font Style" style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;"><option value="Regular" style="background:#1e293b; color:#f1f5f9;" selected>Regular</option><option value="Bold" style="background:#1e293b; color:#f1f5f9;">Bold</option><option value="Italic" style="background:#1e293b; color:#f1f5f9;">Italic</option><option value="Narrow" style="background:#1e293b; color:#f1f5f9;">Narrow</option></select>
+                </div>
+            </div>
+
+            <!-- Small -->
+            <div style="display:flex; flex-direction:column; gap:5px; padding-bottom:8px; border-bottom:1px solid rgba(255,255,255,0.08);">
+                <div style="display:grid; grid-template-columns:1fr 64px; gap:6px; align-items:center;">
+                    <label for="loSizeSmall" style="font-size:11px; color:#cbd5e1;">Small</label>
+                    <input id="loSizeSmall" type="text" inputmode="decimal" value="5" autocomplete="off" title="Size (pt)"
+                        style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;" />
+                </div>
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
+                    <select id="loFontSmall" title="Font Family" style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;"><option value="Arial" style="background:#1e293b; color:#f1f5f9;">Arial</option><option value="Garamond" style="background:#1e293b; color:#f1f5f9;" selected>Garamond</option><option value="Century Gothic" style="background:#1e293b; color:#f1f5f9;">Century Gothic</option></select>
+                    <select id="loStyleSmall" title="Font Style" style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;"><option value="Regular" style="background:#1e293b; color:#f1f5f9;" selected>Regular</option><option value="Bold" style="background:#1e293b; color:#f1f5f9;">Bold</option><option value="Italic" style="background:#1e293b; color:#f1f5f9;">Italic</option><option value="Narrow" style="background:#1e293b; color:#f1f5f9;">Narrow</option></select>
+                </div>
+            </div>
+
+            <!-- Character properties -->
+            <div style="display:flex; flex-direction:column; gap:7px; margin-top:2px; padding-top:10px; border-top:1px solid rgba(255,255,255,0.12);">
+                <h4 style="margin:0;">Character Properties</h4>
+                <div style="font-size:10px; color:#9fb0c3; line-height:1.45;">Per layer: leading (pt, empty = unchanged) and underline (checked = on, unchecked = off). Applied together with the standards above.</div>
+                <div style="display:grid; grid-template-columns:1fr 64px 82px; gap:6px; align-items:center;">
+                    <label for="loLeadRooms" style="font-size:11px; color:#cbd5e1;">Room Names</label>
+                    <input id="loLeadRooms" type="text" inputmode="decimal" value="10" placeholder="auto" autocomplete="off" title="Leading (pt) - empty = leave unchanged"
+                        style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;" />
+                    <label style="display:flex; align-items:center; gap:5px; font-size:11px; color:#cbd5e1; cursor:pointer;">
+                        <input id="loUlRooms" type="checkbox" title="Underline on/off" style="margin:0;" checked/> Underline
+                    </label>
+                </div>
+                <div style="display:grid; grid-template-columns:1fr 64px 82px; gap:6px; align-items:center;">
+                    <label for="loLeadRooms2" style="font-size:11px; color:#cbd5e1;">Room Names 2</label>
+                    <input id="loLeadRooms2" type="text" inputmode="decimal" value="8" placeholder="auto" autocomplete="off" title="Leading (pt) - empty = leave unchanged"
+                        style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;" />
+                    <label style="display:flex; align-items:center; gap:5px; font-size:11px; color:#cbd5e1; cursor:pointer;">
+                        <input id="loUlRooms2" type="checkbox" title="Underline on/off" style="margin:0;" checked/> Underline
+                    </label>
+                </div>
+                <div style="display:grid; grid-template-columns:1fr 64px 82px; gap:6px; align-items:center;">
+                    <label for="loLeadDims" style="font-size:11px; color:#cbd5e1;">Dimensions</label>
+                    <input id="loLeadDims" type="text" inputmode="decimal" value="" placeholder="auto" autocomplete="off" title="Leading (pt) - empty = leave unchanged"
+                        style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;" />
+                    <label style="display:flex; align-items:center; gap:5px; font-size:11px; color:#cbd5e1; cursor:pointer;">
+                        <input id="loUlDims" type="checkbox" title="Underline on/off" style="margin:0;" /> Underline
+                    </label>
+                </div>
+                <div style="display:grid; grid-template-columns:1fr 64px 82px; gap:6px; align-items:center;">
+                    <label for="loLeadCeiling" style="font-size:11px; color:#cbd5e1;">Ceiling Height</label>
+                    <input id="loLeadCeiling" type="text" inputmode="decimal" value="" placeholder="auto" autocomplete="off" title="Leading (pt) - empty = leave unchanged"
+                        style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;" />
+                    <label style="display:flex; align-items:center; gap:5px; font-size:11px; color:#cbd5e1; cursor:pointer;">
+                        <input id="loUlCeiling" type="checkbox" title="Underline on/off" style="margin:0;" /> Underline
+                    </label>
+                </div>
+                <div style="display:grid; grid-template-columns:1fr 64px 82px; gap:6px; align-items:center;">
+                    <label for="loLeadSmall" style="font-size:11px; color:#cbd5e1;">Small</label>
+                    <input id="loLeadSmall" type="text" inputmode="decimal" value="" placeholder="auto" autocomplete="off" title="Leading (pt) - empty = leave unchanged"
+                        style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;" />
+                    <label style="display:flex; align-items:center; gap:5px; font-size:11px; color:#cbd5e1; cursor:pointer;">
+                        <input id="loUlSmall" type="checkbox" title="Underline on/off" style="margin:0;" /> Underline
+                    </label>
+                </div>
+                <div style="margin-top:2px; padding-top:8px; border-top:1px solid rgba(255,255,255,0.08); font-size:10px; color:#9fb0c3;">Common - all texts</div>
+                <div style="display:grid; grid-template-columns:1fr 64px; gap:6px; align-items:center;">
+                    <label for="loHScale" style="font-size:11px; color:#cbd5e1;">Horizontal Scale (%)</label>
+                    <input id="loHScale" type="text" inputmode="decimal" value="100" autocomplete="off" title="Horizontal scale %"
+                        style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;" />
+                </div>
+                <div style="display:grid; grid-template-columns:1fr 64px; gap:6px; align-items:center;">
+                    <label for="loVScale" style="font-size:11px; color:#cbd5e1;">Vertical Scale (%)</label>
+                    <input id="loVScale" type="text" inputmode="decimal" value="100" autocomplete="off" title="Vertical scale %"
+                        style="width:100%; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;" />
+                </div>
+            </div>
+
+            <div class="action-btn-row" style="display:flex; flex-direction:column; align-items:flex-start; gap:8px; margin-top:6px;">
+                <button type="button" class="tool-btn secondary" data-jsx="jsx/apply_standards.jsx">Apply Standards</button>
+
+                <div class="lo-loading-below" style="display:none; width:100%;">
+                    <div class="lo-progress-wrap" style="height:4px; width:100%; background:rgba(255,255,255,0.1); border-radius:999px; overflow:hidden;">
+                        <div class="lo-progress-bar" style="height:100%; width:20%; background:#7cc4fa; border-radius:999px; transition:width 0.25s ease;"></div>
+                    </div>
+                </div>
+
+                <p class="lo-status" style="display:none; margin:0; font-size:11px; color:#9fb0c3;"></p>
+                <pre class="lo-log" style="display:none; width:100%; box-sizing:border-box; max-height:140px; overflow:auto; margin:0; padding:6px 8px; font-size:10px; line-height:1.35; background:rgba(0,0,0,0.28); border:1px solid rgba(255,255,255,0.1); border-radius:4px; color:#cbd5e1; white-space:pre-wrap;"></pre>
+            </div>
+
+            <div class="action-btn-row" style="display:flex; flex-direction:column; align-items:flex-start; gap:8px; margin-top:8px; padding-top:10px; border-top:1px solid rgba(255,255,255,0.12);">
+                <div style="display:flex; align-items:center; gap:8px; width:100%;">
+                    <label for="loColorHex" style="flex:1; font-size:11px; color:#cbd5e1;">Hex colour</label>
+                    <input id="loColorHex" type="text" value="#0a2041" maxlength="7" spellcheck="false" autocomplete="off"
+                        style="width:84px; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;" />
+                </div>
+                <button type="button" class="tool-btn secondary" data-jsx="jsx/apply_color.jsx">Apply Option Color</button>
+                <div class="lo-loading-below" style="display:none; width:100%;">
+                    <div class="lo-progress-wrap" style="height:4px; background:rgba(255,255,255,0.1);">
+                        <div class="lo-progress-bar" style="height:100%; width:20%; background:#7cc4fa;"></div>
+                    </div>
+                </div>
+                <p class="lo-status" style="display:none; margin:0; font-size:11px;"></p>
+                <pre class="lo-log" style="display:none; margin:0; font-size:10px; white-space:pre-wrap;"></pre>
+            </div>
+
+        <!--    <div class="action-btn-row" style="display:flex; flex-direction:column; align-items:flex-start; gap:8px; margin-top:8px;">
+                <button type="button" class="tool-btn secondary" data-jsx="jsx/tint_fill_copy.jsx">Tint Fill Copy</button>
+                <div class="lo-loading-below" style="display:none; width:100%;">
+                    <div class="lo-progress-wrap" style="height:4px; background:rgba(255,255,255,0.1);">
+                        <div class="lo-progress-bar" style="height:100%; width:20%; background:#7cc4fa;"></div>
+                    </div>
+                </div>
+                <p class="lo-status" style="display:none; margin:0; font-size:11px;"></p>
+                <pre class="lo-log" style="display:none; margin:0; font-size:10px; white-space:pre-wrap;"></pre>
+            </div>
+-->
+
+
+            <div class="action-btn-row" style="display:flex; flex-direction:column; align-items:flex-start; gap:8px; margin-top:8px;">
+                <div style="display:flex; align-items:center; gap:8px; width:100%;">
+                    <label for="loTintHex" style="flex:1; font-size:11px; color:#cbd5e1;">Tint colour</label>
+                    <input id="loTintHex" type="text" value="#5E7E94" maxlength="7" spellcheck="false" autocomplete="off"
+                        style="width:84px; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;" />
+                </div>
+                <button type="button" class="tool-btn secondary" data-jsx="jsx/apply_tint_fill.jsx">Option Tint Fill</button>
+                <div class="lo-loading-below" style="display:none; width:100%;">
+                    <div class="lo-progress-wrap" style="height:4px; background:rgba(255,255,255,0.1);">
+                        <div class="lo-progress-bar" style="height:100%; width:20%; background:#7cc4fa;"></div>
+                    </div>
+                </div>
+                <p class="lo-status" style="display:none; margin:0; font-size:11px;"></p>
+                <pre class="lo-log" style="display:none; margin:0; font-size:10px; white-space:pre-wrap;"></pre>
+            </div>
+
+
+
+
+            
+
+            <!-- Vertical Align Selection -->
+            <div style="margin-top:8px; padding-top:10px; border-top:1px solid rgba(255,255,255,0.12);">
+                <h4 style="margin:0;">Auto Vertical Align (Room Names sets)</h4>
+                <p style="margin:6px 0 0; font-size:10px; color:#9fb0c3;">Finds the nearest Dimensions and Ceiling Height text for each Room Name (Room Names and Room Names 2 are both treated as room names) and stacks them. Skipped if there is no room names layer.</p>
+
+                <div style="display:flex; align-items:center; gap:8px; margin-top:8px;">
+                    <label for="loAlignSpacing" style="flex:1; font-size:11px; color:#cbd5e1;">Vertical Spacing (pt)</label>
+                    <input
+                        id="loAlignSpacing"
+                        type="text"
+                        inputmode="decimal"
+                        value="0"
+                        placeholder="e.g. 0 or -1"
+                        autocomplete="off"
+                        style="width:84px; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;"
+                    />
+                </div>
+
+                <div style="display:flex; align-items:center; gap:8px; margin-top:8px;">
+                    <label for="loAlignRadius" style="flex:1; font-size:11px; color:#cbd5e1;">Search Radius (pt)</label>
+                    <input
+                        id="loAlignRadius"
+                        type="text"
+                        inputmode="decimal"
+                        value="60"
+                        autocomplete="off"
+                        style="width:84px; box-sizing:border-box; padding:4px 6px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;"
+                    />
+                </div>
+
+                <div class="action-btn-row" style="display:flex; flex-direction:column; align-items:flex-start; gap:8px; margin-top:8px;">
+                    <button type="button" class="tool-btn secondary" data-jsx="jsx/align_vertical.jsx">Align Vertical</button>
+
+                    <div class="lo-loading-below" style="display:none; width:100%;">
+                        <div class="lo-progress-wrap" style="height:4px; width:100%; background:rgba(255,255,255,0.1); border-radius:999px; overflow:hidden;">
+                            <div class="lo-progress-bar" style="height:100%; width:20%; background:#7cc4fa; border-radius:999px; transition:width 0.25s ease;"></div>
+                        </div>
+                    </div>
+
+                    <p class="lo-status" style="display:none; margin:0; font-size:11px; color:#9fb0c3;"></p>
+                    <pre class="lo-log" style="display:none; width:100%; box-sizing:border-box; max-height:140px; overflow:auto; margin:0; padding:6px 8px; font-size:10px; line-height:1.35; background:rgba(0,0,0,0.28); border:1px solid rgba(255,255,255,0.1); border-radius:4px; color:#cbd5e1; white-space:pre-wrap;"></pre>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- TAB 3: SCALE PERCENTAGE CALCULATOR -->
+    <div id="loPanelScale" data-tab-panel="scale" style="display:none;">
+        <h4>Scale percentage calculator (in)</h4>
+
+        <div style="display:flex; flex-direction:column; gap:8px; margin-top:10px;">
+            <div style="display:flex; align-items:center; gap:6px;">
+                <label for="loScaleIn1" style="flex:1; font-size:11px; color:#cbd5e1;">Input 1 (Target)</label>
+                <input
+                    id="loScaleIn1"
+                    type="text"
+                    inputmode="decimal"
+                    placeholder="0.5998"
+                    value="0.5998"
+                    autocomplete="off"
+                    style="width:92px; padding:5px 7px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;"
+                />
+                <span style="font-size:11px; color:#9fb0c3; width:14px;">in</span>
+            </div>
+
+            <div style="display:flex; align-items:center; gap:6px;">
+                <label for="loScaleIn2" style="flex:1; font-size:11px; color:#cbd5e1;">Input 2 (Base)</label>
+                <input
+                    id="loScaleIn2"
+                    type="text"
+                    inputmode="decimal"
+                    placeholder="0.4604"
+                    autocomplete="off"
+                    style="width:92px; padding:5px 7px; font-size:11px; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;"
+                />
+                <span style="font-size:11px; color:#9fb0c3; width:14px;">in</span>
+            </div>
+
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:4px; padding:8px; background:rgba(0,0,0,0.25); border:1px solid rgba(255,255,255,0.12); border-radius:4px;">
+                <div>
+                    <div style="font-size:10px; color:#9fb0c3;">Scale Value</div>
+                    <div id="loScaleResult" style="font-size:14px; font-weight:600; color:#6ee7b7;">—</div>
+                </div>
+                <button type="button" id="loScaleCopyBtn" class="tool-btn secondary" style="padding:5px 10px; font-size:11px;">
+                    Copy
+                </button>
+            </div>
+
+            <p id="loScaleMsg" style="margin:0; font-size:10px; color:#9fb0c3; min-height:14px;">
+                Enter two positive inch values (e.g., 0.5998 and 0.4604 -> 130.278).
+            </p>
+        </div>
+    </div>
+</div>
+
+<script>
+(function () {
+    // ------------------------------------------------------------------
+    // Default text libraries. They live ONLY here (the .jsx has none).
+    // One entry per line:  Find = Replace   (rename + sort)   |   Find   (sort only)
+    // ------------------------------------------------------------------
+    var DEFAULT_ROOMS_LIB = [
+        "Bed 2 = Bedroom 2",
+        "Bed 3 = Bedroom 3",
+        "Bed 4 = Bedroom 4",
+        "Bed 5 = Bedroom 5",
+        "Bed 6 = Bedroom 6",
+        "Bedroom 2",
+        "Bedroom 3",
+        "Bedroom 4",
+        "Bedroom 5",
+        "Bedroom 5",
+        "B 2 = Bath 2",
+        "B 3 = Bath 3",
+        "B 4 = Bath 4",
+        "B 5 = Bath 5",
+        "B 6 = Bath 6",
+        "Bath 2",
+        "Bath 3",
+        "Bath 4",
+        "Bath 5",
+        "Bath 6",
+        "Bath 7",
+        "MSTR Bath = Master Bath",
+        "His Closet",
+        "Hers Closet",
+        "His",
+        "Her",
+        "Hers",
+        "Utility",
+        "Casual Dining",
+        "Dining",
+        "Kitchen",
+        "Pantry",
+        "Media",
+        "Entry",
+        "Jr Master",
+        "Covered Porch",
+        "Porte Cochere",
+        "Guest Suite",
+        "M Bath",
+        "M Bed",
+        "One Car Garage",
+        "Two Car Garage",
+        "1 Car Garage = One Car Garage",
+        "2 Car Garage = Two Car Garage",
+        "Study",
+        "Cov. Entry",
+        "Cov. Patio",
+        "Pwdr",
+        "Foyer",
+        "Closet",
+        "Attic",
+        "Game Room",
+        "pdr",
+        "2 Story",
+        "Laundry",
+        "Family Room",
+        "Family Center",
+        "MUD ROOM",
+        "Master Bath",
+        "Master Bedroom",
+        "POCKET OFFICE",
+        "WIC = W.I.C."
+    ];
+    var DEFAULT_ROOMS2_LIB = [
+        "First Floor",
+        "1st Floor = First Floor",
+        "Second Floor",
+        "2nd Floor = Second Floor",
+        "Third Floor",
+        "Basement",
+        "Lower Level",
+        "Upper Level",
+        "Main Level"
+    ];
+    var DEFAULT_SMALL_LIB = [
+        "OPT. SLIDING DOORS",
+        "OPT. CAB",
+        "OPT. FREE STANDING TUB",
+        "OPT. FRENCH DOORS",
+        "OPT. DOORS",
+        "OPT. DOOR",
+        "OPT. MUD BENCH",
+        "OPT. SINK & CAB.",
+        "OPT. CAB.",
+        "OPT. SINK",
+        "OPT. Bar",
+        "OPT. FIREPLACE = OPT. FIREPLACE"
+    ];
+    var LIB_STORE_ROOMS = "vgTools.textLib.rooms.v1";
+    var LIB_STORE_ROOMS2 = "vgTools.textLib.rooms2.v1";
+    var LIB_STORE_SMALL = "vgTools.textLib.small.v1";
+
+    function bindTabs(container) {
+        var root = container || document;
+        var tabBar = root.querySelector("#loTabBar");
+        if (!tabBar || tabBar.dataset.tabsBound === "true") return;
+        tabBar.dataset.tabsBound = "true";
+
+        var tabs = tabBar.querySelectorAll("button[data-tab]");
+        var panels = root.querySelectorAll("[data-tab-panel]");
+
+        function activateTab(tabName) {
+            for (var i = 0; i < tabs.length; i++) {
+                var isActive = tabs[i].getAttribute("data-tab") === tabName;
+                tabs[i].classList.toggle("secondary", !isActive);
+                tabs[i].setAttribute("aria-selected", isActive ? "true" : "false");
+            }
+            for (var j = 0; j < panels.length; j++) {
+                var panelName = panels[j].getAttribute("data-tab-panel");
+                panels[j].style.display = (panelName === tabName) ? "block" : "none";
+            }
+        }
+
+        tabBar.addEventListener("click", function (e) {
+            var tabBtn = e.target.closest("button[data-tab]");
+            if (!tabBtn) return;
+            var targetTab = tabBtn.getAttribute("data-tab");
+            if (targetTab) activateTab(targetTab);
+        });
+
+        activateTab("clean");
+    }
+
+    function sanitizeNumberInput(val) {
+        var cleaned = String(val || "").replace(/[^0-9.]/g, "");
+        var firstDot = cleaned.indexOf(".");
+        if (firstDot !== -1) {
+            cleaned = cleaned.slice(0, firstDot + 1) + cleaned.slice(firstDot + 1).replace(/\./g, "");
+        }
+        return cleaned;
+    }
+
+    function sanitizeSignedNumberInput(val) {
+        var cleaned = String(val || "").replace(/[^0-9.-]/g, "");
+        var hasLeadingMinus = cleaned.charAt(0) === "-";
+        cleaned = cleaned.replace(/-/g, "");
+        if (hasLeadingMinus) cleaned = "-" + cleaned;
+
+        var firstDot = cleaned.indexOf(".");
+        if (firstDot !== -1) {
+            cleaned = cleaned.slice(0, firstDot + 1) + cleaned.slice(firstDot + 1).replace(/\./g, "");
+        }
+        return cleaned;
+    }
+
+    function getVerticalSpacingValue(root, fallback) {
+        var def = (typeof fallback === "number" && isFinite(fallback)) ? fallback : 0;
+        var scope = root || document;
+        var el = scope.querySelector("#loAlignSpacing");
+        if (!el) {
+            return { value: def, source: "Default (" + def + "pt)" };
+        }
+        var raw = String(el.value || "").replace(/\s+/g, "");
+        if (!raw || raw === "-" || raw === ".") {
+            return { value: def, source: "Default (" + def + "pt)" };
+        }
+        var n = parseFloat(sanitizeSignedNumberInput(raw));
+        if (!isFinite(n)) {
+            return { value: def, source: "Default (" + def + "pt)" };
+        }
+        return { value: n, source: "Panel Input (" + n + "pt)" };
+    }
+
+    function bindStandardsInputs(container) {
+        var root = container || document;
+        var sizeIds = ["loSizeRooms", "loSizeRooms2", "loSizeDims", "loSizeCeiling", "loSizeSmall", "loAlignRadius",
+            "loLeadRooms", "loLeadRooms2", "loLeadDims", "loLeadCeiling", "loLeadSmall", "loHScale", "loVScale",
+            "loGfxDash", "loGfxGap"];
+        for (var i = 0; i < sizeIds.length; i++) {
+            var inp = root.querySelector("#" + sizeIds[i]);
+            if (!inp || inp.dataset.numBound === "true") continue;
+            inp.dataset.numBound = "true";
+            inp.addEventListener("input", function () {
+                var cleaned = sanitizeNumberInput(this.value);
+                if (this.value !== cleaned) this.value = cleaned;
+            });
+        }
+
+        var spacingInp = root.querySelector("#loAlignSpacing");
+        if (spacingInp && spacingInp.dataset.numBound !== "true") {
+            spacingInp.dataset.numBound = "true";
+            spacingInp.addEventListener("input", function () {
+                var cleaned = sanitizeSignedNumberInput(this.value);
+                if (this.value !== cleaned) this.value = cleaned;
+            });
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Text libraries (Room Names / Small): boxes, auto-save, reset, payload
+    // ------------------------------------------------------------------
+    function storeGet(key) {
+        try { return window.localStorage ? window.localStorage.getItem(key) : null; } catch (e) { return null; }
+    }
+    function storeSet(key, val) {
+        try { if (window.localStorage) window.localStorage.setItem(key, val); } catch (e) {}
+    }
+    function countLibEntries(text) {
+        var lines = String(text || "").split(/\r\n|\r|\n/), n = 0;
+        for (var i = 0; i < lines.length; i++) {
+            var ln = lines[i].replace(/^\s+|\s+$/g, "");
+            if (ln && ln.charAt(0) !== "#") n++;
+        }
+        return n;
+    }
+
+    function bindLibraries(container) {
+        var root = container || document;
+        var rooms = root.querySelector("#loLibRooms");
+        var rooms2 = root.querySelector("#loLibRooms2");
+        var small = root.querySelector("#loLibSmall");
+        if (!rooms || !small || rooms.dataset.libBound === "true") return;
+        rooms.dataset.libBound = "true";
+
+        var roomsCount = root.querySelector("#loLibRoomsCount");
+        var rooms2Count = root.querySelector("#loLibRooms2Count");
+        var smallCount = root.querySelector("#loLibSmallCount");
+        var resetBtn = root.querySelector("#loLibReset");
+
+        function refreshCounts() {
+            var a = countLibEntries(rooms.value), b = countLibEntries(small.value);
+            var c = rooms2 ? countLibEntries(rooms2.value) : 0;
+            if (rooms2Count) rooms2Count.textContent = c + (c === 1 ? " entry" : " entries");
+            if (roomsCount) roomsCount.textContent = a + (a === 1 ? " entry" : " entries");
+            if (smallCount) smallCount.textContent = b + (b === 1 ? " entry" : " entries");
+        }
+
+        var savedRooms = storeGet(LIB_STORE_ROOMS);
+        var savedSmall = storeGet(LIB_STORE_SMALL);
+        var savedRooms2 = storeGet(LIB_STORE_ROOMS2);
+        rooms.value = (savedRooms !== null && savedRooms !== undefined) ? savedRooms : DEFAULT_ROOMS_LIB.join("\n");
+        rooms2.value = (savedRooms2 !== null && savedRooms2 !== undefined) ? savedRooms2 : DEFAULT_ROOMS2_LIB.join("\n");
+        small.value = (savedSmall !== null && savedSmall !== undefined) ? savedSmall : DEFAULT_SMALL_LIB.join("\n");
+        refreshCounts();
+
+        rooms.addEventListener("input", function () { storeSet(LIB_STORE_ROOMS, rooms.value); refreshCounts(); });
+        rooms2.addEventListener("input", function () { storeSet(LIB_STORE_ROOMS2, rooms2.value); refreshCounts(); });
+        small.addEventListener("input", function () { storeSet(LIB_STORE_SMALL, small.value); refreshCounts(); });
+        
+        if (resetBtn) {
+            resetBtn.addEventListener("click", function () {
+                rooms.value = DEFAULT_ROOMS_LIB.join("\n");
+                small.value = DEFAULT_SMALL_LIB.join("\n");
+                rooms2.value = DEFAULT_ROOMS2_LIB.join("\n");
+                storeSet(LIB_STORE_ROOMS, rooms.value);
+                storeSet(LIB_STORE_SMALL, small.value);
+                storeSet(LIB_STORE_ROOMS2, rooms2.value);            
+                refreshCounts();
+                logMsg("[Text Libraries] Reset to defaults.", "info");
+            });
+        }
+    }
+
+    // sent to sh_text_clean.jsx as payload.libraries  (raw text, one entry per line)
+    function getLibraryPayload(root) {
+        var scope = root || document;
+        var rooms = scope.querySelector("#loLibRooms");
+        var small = scope.querySelector("#loLibSmall");
+        var rooms2 = scope.querySelector("#loLibRooms2");
+        return {
+            rooms: rooms ? String(rooms.value || "") : "",
+            rooms2: rooms2 ? String(rooms2.value || "") : "",
+            small: small ? String(small.value || "") : ""
+        };
+    }
+
+    // ------------------------------------------------------------------
+    // Graphics clean parameters (check boxes): saved, All / None, payload.graphic
+    // ------------------------------------------------------------------
+    var GFX_STORE = "vgTools.gfxOpts.v1";
+    var GFX_MAP = [                               // payload key  <-  element id
+        ["convertBroken", "loGfxConvert"], ["existingDashes", "loGfxExisting"], ["hatch", "loGfxHatch"],
+        ["fill", "loGfxFill"], ["whiteFills", "loGfxWhite"], ["zeroSize", "loGfxZeroSize"],
+        ["zeroStroke", "loGfxZeroStroke"], ["lines", "loGfxLines"], ["other", "loGfxOther"]
+    ];
+    function bindGraphicOptions(container) {
+        var root = container || document;
+        var box = root.querySelector("#loGfxOpts");
+        if (!box || box.dataset.gfxBound === "true") return;
+        box.dataset.gfxBound = "true";
+
+        var saved = null;
+        try { saved = JSON.parse(storeGet(GFX_STORE) || "null"); } catch (e) { saved = null; }
+        var i, el;
+        if (saved && typeof saved === "object") {
+            for (i = 0; i < GFX_MAP.length; i++) {
+                el = root.querySelector("#" + GFX_MAP[i][1]);
+                if (el && typeof saved[GFX_MAP[i][0]] === "boolean") el.checked = saved[GFX_MAP[i][0]];
+            }
+            var d = root.querySelector("#loGfxDash"), g = root.querySelector("#loGfxGap");
+            if (d && saved.dash) d.value = String(saved.dash);
+            if (g && saved.gap) g.value = String(saved.gap);
+        }
+
+        function syncDependents() {                // white fills only make sense with Fill; dash/gap only with Convert
+            var fill = root.querySelector("#loGfxFill"), white = root.querySelector("#loGfxWhite");
+            var conv = root.querySelector("#loGfxConvert"), dash = root.querySelector("#loGfxDash"), gap = root.querySelector("#loGfxGap");
+            var exist = root.querySelector("#loGfxExisting");
+            if (white && fill) { white.disabled = !fill.checked; if (white.parentElement) white.parentElement.style.opacity = fill.checked ? "1" : "0.45"; }
+            if (dash && gap && conv && exist) {
+                var on = conv.checked || exist.checked;
+                dash.disabled = gap.disabled = !on;
+                dash.style.opacity = gap.style.opacity = on ? "1" : "0.45";
+            }
+        }
+        function save() { storeSet(GFX_STORE, JSON.stringify(getGraphicPayload(root))); syncDependents(); }
+        for (i = 0; i < GFX_MAP.length; i++) {
+            el = root.querySelector("#" + GFX_MAP[i][1]);
+            if (el) el.addEventListener("change", save);
+        }
+        ["#loGfxDash", "#loGfxGap"].forEach(function (sel) {
+            var inp = root.querySelector(sel);
+            if (inp) inp.addEventListener("input", save);
+        });
+        function setAll(state) {
+            for (var k = 0; k < GFX_MAP.length; k++) {
+                if (GFX_MAP[k][0] === "whiteFills") continue;       // stays as chosen
+                var e2 = root.querySelector("#" + GFX_MAP[k][1]);
+                if (e2) e2.checked = state;
+            }
+            save();
+        }
+        var allBtn = root.querySelector("#loGfxAll"), noneBtn = root.querySelector("#loGfxNone");
+        if (allBtn) allBtn.addEventListener("click", function () { setAll(true); });
+        if (noneBtn) noneBtn.addEventListener("click", function () { setAll(false); });
+        syncDependents();
+    }
+
+    // sent to sh_graphic_clean.jsx as payload.graphic
+    function getGraphicPayload(root) {
+        var scope = root || document, out = {}, i, el;
+        for (i = 0; i < GFX_MAP.length; i++) {
+            el = scope.querySelector("#" + GFX_MAP[i][1]);
+            out[GFX_MAP[i][0]] = !!(el && el.checked);
+        }
+        var d = parseFloat(sanitizeNumberInput((scope.querySelector("#loGfxDash") || {}).value));
+        var g = parseFloat(sanitizeNumberInput((scope.querySelector("#loGfxGap") || {}).value));
+        out.dash = (isFinite(d) && d > 0) ? d : null;
+        out.gap = (isFinite(g) && g > 0) ? g : null;
+        return out;
+    }
+
+    function getStandardsPayload(root) {
+        function readSize(id, fallback) {
+            var el = root.querySelector("#" + id);
+            var n = el ? parseFloat(sanitizeNumberInput(el.value)) : NaN;
+            return (isFinite(n) && n > 0) ? n : fallback;
+        }
+        function readOptNum(id) {                       // empty box -> null (= leave unchanged)
+            var el = root.querySelector("#" + id);
+            var raw = el ? sanitizeNumberInput(el.value) : "";
+            if (raw === "") return null;
+            var n = parseFloat(raw);
+            return (isFinite(n) && n > 0) ? n : null;
+        }
+        function readChecked(id) {
+            var el = root.querySelector("#" + id);
+            return !!(el && el.checked);
+        }
+        function readFont(id, fallback) {
+            var el = root.querySelector("#" + id);
+            var v = el ? String(el.value || "").trim() : "";
+            return v || fallback;
+        }
+
+        var sp = getVerticalSpacingValue(root, 0);
+        var ROOM_LAYERS = ["Room Names", "Room Names 2"];      // both are "room names" for Align Vertical
+
+        return {
+            verticalSpacingPt: sp.value,
+            nearbyRadiusPt: readSize("loAlignRadius", 60),
+            roomLayerNames: ROOM_LAYERS,
+            common: {
+                horizontalScale: readSize("loHScale", 100),
+                verticalScale: readSize("loVScale", 100)
+            },
+            spacingPt: sp.value,
+            spacingSource: sp.source,
+            align: {
+                spacingPt: sp.value,
+                verticalSpacingPt: sp.value,
+                spacingSource: sp.source,
+                roomLayerNames: ROOM_LAYERS
+            },
+            standards: {
+                rooms: {
+                    layerName: "Room Names",
+                    sizePt: readSize("loSizeRooms", 10),
+                    fontName: readFont("loFontRooms", "Garamond"),
+                    fontStyle: readFont("loStyleRooms", "Regular"),
+                    leadingPt: readOptNum("loLeadRooms"),
+                    underline: readChecked("loUlRooms")
+                },
+                rooms2: {
+                    layerName: "Room Names 2",
+                    sizePt: readSize("loSizeRooms2", 10),
+                    fontName: readFont("loFontRooms2", "Garamond"),
+                    fontStyle: readFont("loStyleRooms2", "Regular"),
+                    leadingPt: readOptNum("loLeadRooms2"),
+                    underline: readChecked("loUlRooms2")
+                },
+                dimensions: {
+                    layerName: "Dimensions",
+                    sizePt: readSize("loSizeDims", 8),
+                    fontName: readFont("loFontDims", "Garamond"),
+                    fontStyle: readFont("loStyleDims", "Regular"),
+                    leadingPt: readOptNum("loLeadDims"),
+                    underline: readChecked("loUlDims")
+                },
+                ceiling: {
+                    layerName: "Ceiling Height",
+                    sizePt: readSize("loSizeCeiling", 6),
+                    fontName: readFont("loFontCeiling", "Garamond"),
+                    fontStyle: readFont("loStyleCeiling", "Regular"),
+                    leadingPt: readOptNum("loLeadCeiling"),
+                    underline: readChecked("loUlCeiling")
+                },
+                small: {
+                    layerName: "Small",
+                    sizePt: readSize("loSizeSmall", 5),
+                    fontName: readFont("loFontSmall", "Garamond"),
+                    fontStyle: readFont("loStyleSmall", "Regular"),
+                    leadingPt: readOptNum("loLeadSmall"),
+                    underline: readChecked("loUlSmall")
+                }
+            }
+        };
+    }
+
+    function formatScaleValue(num) {
+        var fixed = num.toFixed(3);
+        return fixed.replace(/(\.\d*?[1-9])0+$/, "$1").replace(/\.0+$/, "");
+    }
+
+    function copyTextToClipboard(text, onDone) {
+        if (!text) return;
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+            navigator.clipboard.writeText(text).then(function () {
+                onDone(true);
+            }, function () {
+                fallbackCopy(text, onDone);
+            });
+        } else {
+            fallbackCopy(text, onDone);
+        }
+    }
+
+    function fallbackCopy(text, onDone) {
+        try {
+            var ta = document.createElement("textarea");
+            ta.value = text;
+            ta.style.position = "fixed";
+            ta.style.opacity = "0";
+            document.body.appendChild(ta);
+            ta.focus();
+            ta.select();
+            var ok = document.execCommand("copy");
+            document.body.removeChild(ta);
+            onDone(!!ok);
+        } catch (e) {
+            onDone(false);
+        }
+    }
+
+    function bindScaleCalculator(container) {
+        var root = container || document;
+        var panel = root.querySelector("#loPanelScale");
+        if (!panel || panel.dataset.scaleBound === "true") return;
+        panel.dataset.scaleBound = "true";
+
+        var in1 = panel.querySelector("#loScaleIn1");
+        var in2 = panel.querySelector("#loScaleIn2");
+        var resultEl = panel.querySelector("#loScaleResult");
+        var copyBtn = panel.querySelector("#loScaleCopyBtn");
+        var msgEl = panel.querySelector("#loScaleMsg");
+        var currentValue = "";
+
+        function updateCalculation() {
+            if (!in1 || !in2 || !resultEl || !msgEl) return;
+
+            var s1 = sanitizeNumberInput(in1.value);
+            if (in1.value !== s1) in1.value = s1;
+
+            var s2 = sanitizeNumberInput(in2.value);
+            if (in2.value !== s2) in2.value = s2;
+
+            if (!s1 || !s2) {
+                currentValue = "";
+                resultEl.textContent = "—";
+                msgEl.style.color = "#9fb0c3";
+                msgEl.textContent = "Enter two positive inch values (e.g., 0.5998 and 0.4604 -> 130.278).";
+                return;
+            }
+
+            var n1 = parseFloat(s1);
+            var n2 = parseFloat(s2);
+
+            if (!isFinite(n1) || !isFinite(n2) || n2 <= 0) {
+                currentValue = "";
+                resultEl.textContent = "—";
+                msgEl.style.color = "#fbbf24";
+                msgEl.textContent = "Input 2 must be greater than 0 in.";
+                return;
+            }
+
+            var pct = (n1 / n2) * 100;
+            currentValue = formatScaleValue(pct);
+            resultEl.textContent = currentValue;
+            msgEl.style.color = "#9fb0c3";
+            msgEl.textContent = s1 + " in ÷ " + s2 + " in × 100 = " + currentValue;
+        }
+
+        if (in1) in1.addEventListener("input", updateCalculation);
+        if (in2) in2.addEventListener("input", updateCalculation);
+
+        if (copyBtn) {
+            copyBtn.addEventListener("click", function () {
+                if (!currentValue || !msgEl) return;
+                copyTextToClipboard(currentValue, function (ok) {
+                    if (ok) {
+                        var orig = copyBtn.textContent;
+                        copyBtn.textContent = "Copied";
+                        msgEl.style.color = "#6ee7b7";
+                        msgEl.textContent = "Copied scale value: " + currentValue;
+                        setTimeout(function () {
+                            copyBtn.textContent = orig;
+                        }, 1200);
+                    } else {
+                        msgEl.style.color = "#fbbf24";
+                        msgEl.textContent = "Could not copy automatically. Value: " + currentValue;
+                    }
+                });
+            });
+        }
+    }
+
+    function logMsg(msg, level) {
+        if (window.VGTools && typeof window.VGTools.log === "function") {
+            window.VGTools.log(msg, level || "info");
+        }
+    }
+
+    function getUiEls(btn) {
+        var wrapper = btn.parentElement || document;
+        return {
+            loadingBox: wrapper.querySelector(".lo-loading-below"),
+            statusEl: wrapper.querySelector(".lo-status") || wrapper.querySelector("p"),
+            logEl: wrapper.querySelector(".lo-log"),
+            progressWrap: wrapper.querySelector(".lo-progress-wrap"),
+            progressBar: wrapper.querySelector(".lo-progress-bar")
+        };
+    }
+
+    function setLoadingUi(ui, active, pct, text) {
+        if (ui.loadingBox) {
+            ui.loadingBox.style.display = active ? "block" : "none";
+        }
+        if (ui.progressWrap) {
+            ui.progressWrap.style.display = active ? "block" : "none";
+        }
+        if (ui.progressBar && typeof pct === "number") {
+            ui.progressBar.style.width = Math.max(10, Math.min(95, pct)) + "%";
+        }
+        if (ui.statusEl && text) {
+            ui.statusEl.style.display = "block";
+            ui.statusEl.textContent = text;
+            ui.statusEl.style.color = active ? "#7cc4fa" : "#9fb0c3";
+        }
+    }
+
+    function setStatus(statusEl, text, color) {
+        if (!statusEl) return;
+        statusEl.style.display = text ? "block" : "none";
+        statusEl.textContent = text || "";
+        statusEl.style.color = color || "#9fb0c3";
+    }
+
+    function setLog(logEl, lines) {
+        if (!logEl) return;
+        var text = Array.isArray(lines) ? lines.join("\n") : String(lines || "");
+        if (!text) {
+            logEl.style.display = "none";
+            logEl.textContent = "";
+            return;
+        }
+        logEl.textContent = text;
+        logEl.style.display = "block";
+    }
+
+    function emitLogLines(label, lines, level) {
+        if (!Array.isArray(lines)) return;
+        for (var i = 0; i < lines.length; i++) {
+            var chunks = String(lines[i]).split(/\r?\n/);
+            for (var j = 0; j < chunks.length; j++) {
+                if (chunks[j].trim()) {
+                    logMsg("[" + label + "] " + chunks[j], level || "info");
+                }
+            }
+        }
+    }
+
+    function setButtonsBusy(container, busy, activeBtn, labelText) {
+        var btns = container.querySelectorAll("button[data-jsx]");
+        for (var i = 0; i < btns.length; i++) {
+            var b = btns[i];
+            if (!b.dataset.origLabel) b.dataset.origLabel = b.innerText.trim();
+            b.disabled = !!busy;
+            b.innerText = (busy && b === activeBtn && labelText) ? labelText : b.dataset.origLabel;
+        }
+    }
+
+    function parseResult(raw) {
+        if (!raw) return null;
+        if (typeof raw === "object") return raw;
+        if (typeof raw === "string") {
+            var s = raw.trim();
+            if (!s || s === "undefined" || s === "null") return null;
+            try { return JSON.parse(s); } catch (e) {}
+            var m = s.match(/\{[\s\S]*\}/);
+            if (m) {
+                try { return JSON.parse(m[0]); } catch (e2) {}
+            }
+            return { ok: true, message: s };
+        }
+        return null;
+    }
+
+    function pushPayloadToHost(payload, done) {
+        var json = "";
+        try { json = JSON.stringify(payload); } catch (e) { json = "{}"; }
+
+        var esc = json
+            .replace(/\\/g, "\\\\")
+            .replace(/'/g, "\\'")
+            .replace(/\r/g, "\\r")
+            .replace(/\n/g, "\\n")
+            .replace(/\u2028/g, "\\u2028")
+            .replace(/\u2029/g, "\\u2029");
+
+        var sp = Number(payload && payload.verticalSpacingPt);
+        if (!isFinite(sp)) sp = 0;
+        var rad = Number(payload && payload.nearbyRadiusPt);
+        if (!isFinite(rad) || rad <= 0) rad = 60;
+
+        var code =
+            "$.global.VG_PAYLOAD='" + esc + "';" +
+            "$.global.panelPayload=$.global.VG_PAYLOAD;" +
+            "$.global.vgPayload=$.global.VG_PAYLOAD;" +
+            "$.global.scriptPayload=$.global.VG_PAYLOAD;" +
+            "$.global.verticalSpacingPt=" + sp + ";" +
+            "$.global.spacingPt=" + sp + ";" +
+            "$.global.nearbyRadiusPt=" + rad + ";" +
+            "'ok';";
+
+        var called = false;
+        function once() {
+            if (!called) {
+                called = true;
+                done();
+            }
+        }
+
+        try {
+            var cep = window.__adobe_cep__;
+            if (cep && typeof cep.evalScript === "function") {
+                cep.evalScript(code, once);
+                setTimeout(once, 800);
+                return;
+            }
+        } catch (e) {}
+        once();
+    }
+
+    function bindJsxButtons(container, getPayload) {
+        var root = container || document;
+        if (root.dataset.jsxBound === "true") return;
+        root.dataset.jsxBound = "true";
+
+        root.addEventListener("click", function (e) {
+            var btn = e.target.closest("button[data-jsx]");
+            if (!btn) return;
+            e.stopPropagation();   // only this handler runs the script
+
+            var jsxPath = (btn.getAttribute("data-jsx") || "").trim();
+            if (!jsxPath) return;
+
+            var label = btn.dataset.origLabel || btn.innerText.trim() || "Task";
+            var ui = getUiEls(btn);
+
+            if (!window.VGTools || typeof window.VGTools.runScript !== "function") {
+                setLoadingUi(ui, false, 0);
+                setStatus(ui.statusEl, "Action unavailable in this host environment.", "#fbbf24");
+                setLog(ui.logEl, ["Host script runner is not available."]);
+                logMsg("[" + label + "] Script runner unavailable.", "warn");
+                return;
+            }
+
+            var done = false;
+            var startTime = Date.now();
+            setButtonsBusy(root, true, btn, label + "...");
+            setLoadingUi(ui, true, 18, "Preparing " + label + " (0.0s)...");
+            setLog(ui.logEl, ["Starting " + label + "..."]);
+            logMsg("[" + label + "] Starting...", "info");
+
+            var timer = setInterval(function () {
+                if (done) return;
+                var sec = ((Date.now() - startTime) / 1000).toFixed(1);
+                var pct = Math.min(90, 20 + Math.floor((Date.now() - startTime) / 120));
+                var waitMsg = "Processing document — " + label + " (" + sec + "s)";
+                setLoadingUi(ui, true, pct, waitMsg);
+                setLog(ui.logEl, [waitMsg]);
+            }, 250);
+
+            function finish(rawRes) {
+                if (done) return;
+                done = true;
+                clearInterval(timer);
+                setLoadingUi(ui, false, 100);
+                setButtonsBusy(root, false);
+
+                var parsed = parseResult(rawRes);
+                if (parsed && parsed.ok === false) {
+                    var errText = parsed.error || parsed.message || (label + " failed.");
+                    var errLines = Array.isArray(parsed.log) && parsed.log.length ? parsed.log : [errText];
+                    setStatus(ui.statusEl, "Warning: " + errText, "#fbbf24");
+                    setLog(ui.logEl, errLines);
+                    emitLogLines(label, errLines, "warn");
+                    return;
+                }
+
+                var okText =
+                    (parsed && (parsed.message || parsed.summary)) ||
+                    (label + " completed successfully.");
+                var logLines = (parsed && Array.isArray(parsed.log) && parsed.log.length)
+                    ? parsed.log
+                    : [okText];
+
+                setStatus(ui.statusEl, "Success: " + okText, "#6ee7b7");
+                setLog(ui.logEl, logLines);
+                emitLogLines(label, logLines, "info");
+            }
+
+            var extra = (typeof getPayload === "function") ? (getPayload(btn, jsxPath) || {}) : {};
+            var payload = Object.assign({ _fromHtmlUi: true }, extra);
+
+            setTimeout(function () {
+                pushPayloadToHost(payload, function () {
+                    try {
+                        var ret = window.VGTools.runScript(
+                            jsxPath,
+                            payload,
+                            function (res) { finish(res); },
+                            label
+                        );
+                        if (ret && typeof ret.then === "function") {
+                            ret.then(function (r) { finish(r); }, function () { finish(null); });
+                        }
+                    } catch (err) {
+                        var errMsg = (err && err.message) ? err.message : String(err);
+                        setLoadingUi(ui, false, 0);
+                        setButtonsBusy(root, false);
+                        setStatus(ui.statusEl, "Error: " + errMsg, "#f87171");
+                        setLog(ui.logEl, ["Error: " + errMsg]);
+                        logMsg("[" + label + "] ERROR -> " + errMsg, "warn");
+                        finish(null);
+                    }
+                });
+            }, 0);
+        }, true);  
+    }
+
+    function organizeLayout(root) {
+    function $q(s) { return root.querySelector(s); }
+    function row(file) { return $q('button[data-jsx$="' + file + '.jsx"]').parentElement; }
+    function el(tag, css, text) {
+        var e = document.createElement(tag);
+        e.style.cssText = css;
+        if (text) e.textContent = text;
+        return e;
+    }
+
+    var home = $q("#loPanelClean"), settings = $q("#loPanelDim");
+    if (home.dataset.organized) return;
+    home.dataset.organized = "true";
+
+    // collect everything before rearranging
+    var actions = [
+        ["1. Clean plan", [row("sh_graphic_clean"), row("sh_text_clean")]],
+        ["2. Format text", [row("apply_standards"), row("align_vertical")]],
+        ["3. Colour", [row("apply_color"), row("apply_tint_fill")]]
+    ];
+    var graphics = $q("#loGfxOpts").parentElement.parentElement;
+    var libraries = $q("#loLibRooms").parentElement;
+    var standards = $q("#loSizeRooms").parentElement.parentElement.parentElement;
+    var colours = [$q("#loColorHex").parentElement, $q("#loTintHex").parentElement];
+
+    home.textContent = "";
+    actions.forEach(function (group) {
+        var card = el("div", "margin-bottom:10px; padding:10px; border:1px solid rgba(255,255,255,0.12); border-radius:6px;");
+        card.appendChild(el("div", "font-size:11px; font-weight:600; color:#cbd5e1;", group[0]));
+        group[1].forEach(function (r) {
+            r.style.cssText = "display:flex; flex-direction:column; gap:6px; margin-top:8px;";
+            r.querySelector("button[data-jsx]").style.cssText = "width:100%; padding:8px; font-size:12px;";
+            card.appendChild(r);
+        });
+        home.appendChild(card);
+    });
+
+    home.insertAdjacentHTML("beforeend",
+    '<div style="display:flex; flex-direction:column; gap:8px; padding:10px; border:1px solid rgba(255,255,255,0.12); border-radius:6px;">' +
+    '<div style="font-size:11px; font-weight:600; color:#cbd5e1;">4. Tools</div>' +
+    '<button type="button" class="tool-btn secondary" data-run-jsx="jsx/RenameTexts.jsx">Rename Texts</button>' +
+    '<button type="button" class="tool-btn secondary" data-run-jsx="jsx/CleanLayers.jsx">Clean Layer Names</button>' +
+    '<button type="button" class="tool-btn secondary" data-run-jsx="jsx/Text_White_Background.jsx">Text Background</button>' +
+    '</div>');    
+
+    settings.textContent = "";
+    [["Graphics cleaning", [graphics]],
+     ["Text libraries", [libraries]],
+     ["Text standards and alignment", [standards]],
+     ["Colours", colours]].forEach(function (group, i) {
+        var box = el("details", "margin-bottom:8px; padding:8px 10px; border:1px solid rgba(255,255,255,0.12); border-radius:6px;");
+        box.open = (i === 0);
+        box.appendChild(el("summary", "cursor:pointer; font-size:12px; font-weight:600; color:#f1f5f9;", group[0]));
+        group[1].forEach(function (node) {
+            node.style.marginTop = "8px";
+            box.appendChild(node);
+        });
+        settings.appendChild(box);
+    });
+
+    $q("#loTabClean").textContent = "Home";
+    $q("#loTabDim").textContent = "Settings";
+}
+
+    var panelRoot = document.getElementById("loPanelRoot") || document;
+    organizeLayout(panelRoot);
+    bindTabs(panelRoot);
+    bindStandardsInputs(panelRoot);
+    bindLibraries(panelRoot);
+    bindGraphicOptions(panelRoot);
+    bindScaleCalculator(panelRoot);
+    bindJsxButtons(panelRoot, function (btn, jsxPath) {
+        var p = getStandardsPayload(panelRoot);
+        // the text sorter gets its Room Names / Small libraries from the boxes in this panel
+        if (/sh_text_clean\.jsx$/i.test(String(jsxPath || ""))) {
+            p.libraries = getLibraryPayload(panelRoot);
+        }
+        // the graphics sorter runs only the cleaning steps ticked in the panel
+        if (/sh_graphic_clean\.jsx$/i.test(String(jsxPath || ""))) {
+            p.graphic = getGraphicPayload(panelRoot);
+        }
+        if (/apply_color\.jsx$/i.test(String(jsxPath || ""))) {
+            p.colorHex = panelRoot.querySelector("#loColorHex").value;
+        }
+        if (/apply_tint_fill\.jsx$/i.test(String(jsxPath || ""))) {
+            p.tintHex = panelRoot.querySelector("#loTintHex").value;
+        }
+        return p;
+    });
+})();
+</script>
+<script src="js/jsx-buttons.js"></script>
