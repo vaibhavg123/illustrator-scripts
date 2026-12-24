@@ -12,7 +12,7 @@
     {
       "id": "floor_plan_cleaner",
       "label": "📐 Tri Pointee Standards",
-      "html": "views/floor_plan_cleaner.html"
+      "html": "views/tripointee_home.html"
     },
     {
       "id": "pu_floor_plan_cleaner",
