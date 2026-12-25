@@ -29,6 +29,7 @@
         DO_SMALL: true,
         DRY_RUN: false,                 // true = only count, change nothing
         SILENT: !!hasPanelBridge,       // true = no final alert when run from panel
+        SHOW_PROGRESS: true,            // true = show live ScriptUI progress palette
         KEEP_CASE: true,                // BED 4 -> BEDROOM 4 (follows the case style of the original)
         MAX_TEXT_LEN: 80,               // longer texts are never labels: skipped before any matching
         PAIR_MAX_GAP_FACTOR: 2.0,       // split labels: max gap = factor x frame size
@@ -41,8 +42,8 @@
         JOIN_SPLIT_PAIRS: true,         // true = join nearby split room/small pair into A1.tf
         KEEP_TWO_LINE_BREAK: true,      // true = join split room/small pair with Illustrator line break "\r" to keep 2 lines
         REMOVE_MERGED_SECOND_FRAME: true, // true = remove B1.tf after joining into A1.tf (false = clear B1.tf text)
-        CENTER_ALL_TEXT_AT_END: true,   // true = center-justify text frames at end without moving position
-        CENTER_ONLY_SORTED_TEXT: false, // false = all doc.textFrames; true = only frames sorted in this run
+        CENTER_ALL_TEXT_AT_END: true,   // true = center-justify text frames without moving position
+        CENTER_ONLY_SORTED_TEXT: false, // false = all text frames; true = only frames sorted in this run
 
         // whole-frame ceiling labels; trailing period and the CLG abbreviation are accepted:
         //   12' CEILING   20' CEILING.   20' CLG.   20' CLG   10'-6" CEILING   12 FT CLG.
@@ -57,6 +58,59 @@
         ]
     };
 
+    // ======================= live progress palette =======================
+    var PROG = (function () {
+        var win = null, lblLayer = null, lblStep = null, bar = null, lblStats = null;
+        var lastTick = 0;
+
+        function init(totalLayers) {
+            if (!CFG.SHOW_PROGRESS || typeof Window === "undefined") return;
+            try {
+                win = new Window("palette", "Clean Text — Processing");
+                win.orientation = "column";
+                win.alignChildren = ["fill", "top"];
+                win.margins = 14;
+                win.spacing = 6;
+                win.preferredSize.width = 360;
+
+                lblLayer = win.add("statictext", undefined, "Preparing layers...");
+                lblStep = win.add("statictext", undefined, "Starting...");
+                bar = win.add("progressbar", undefined, 0, Math.max(totalLayers, 1));
+                bar.preferredSize.height = 14;
+                lblStats = win.add("statictext", undefined, "Scanned: 0 | Sorted: 0");
+
+                win.center();
+                win.show();
+                win.update();
+                lastTick = new Date().getTime();
+            } catch (eWin) {
+                win = null;
+            }
+        }
+
+        function update(layerIdx, totalLayers, layerName, stepText, scanned, sorted, force) {
+            if (!win) return;
+            var now = new Date().getTime();
+            if (!force && (now - lastTick) < 120) return;
+            lastTick = now;
+            try {
+                lblLayer.text = "Layer " + layerIdx + " / " + totalLayers + ": " + layerName;
+                lblStep.text = stepText;
+                bar.value = layerIdx;
+                lblStats.text = "Scanned: " + scanned + " | Sorted: " + sorted;
+                win.update();
+            } catch (eUpd) {}
+        }
+
+        function close() {
+            if (!win) return;
+            try { win.close(); } catch (eCls) {}
+            win = null;
+        }
+
+        return { init: init, update: update, close: close };
+    })();
+
     // ======================= helpers =======================
     function norm(s) {
         return String(s).replace(/[\u2018\u2019\u2032]/g, "'").replace(/[\u201C\u201D\u2033]/g, '"')
@@ -66,6 +120,9 @@
         for (var i = 0; i < list.length; i++) if (list[i].test(s)) return true;
         return false;
     }
+
+    var LAYER_CACHE = {};
+    var TARGET_LAYER_STATE = [];
     function findLayer(layers, name) {
         for (var i = 0; i < layers.length; i++) {
             if (layers[i].name === name) return layers[i];
@@ -77,26 +134,62 @@
         return null;
     }
     function getLayer(name) {
+        if (LAYER_CACHE[name]) return LAYER_CACHE[name];
         var found = findLayer(doc.layers, name);
-        if (found) return found;
+        if (found) {
+            TARGET_LAYER_STATE.push([found, found.locked, found.visible]);
+            found.locked = false;
+            found.visible = true;
+            LAYER_CACHE[name] = found;
+            return found;
+        }
         var l = doc.layers.add();
         l.name = name;
+        LAYER_CACHE[name] = l;
         return l;
     }
-    var LSTATE = [];
-    function openLayers(layers) {
-        for (var i = 0; i < layers.length; i++) {
-            var L = layers[i];
-            LSTATE.push([L, L.locked, L.visible]);
-            L.locked = false;
-            L.visible = true;
-            if (L.layers.length) openLayers(L.layers);
+    function restoreTargetLayers() {
+        for (var i = TARGET_LAYER_STATE.length - 1; i >= 0; i--) {
+            try {
+                TARGET_LAYER_STATE[i][0].visible = TARGET_LAYER_STATE[i][2];
+                TARGET_LAYER_STATE[i][0].locked = TARGET_LAYER_STATE[i][1];
+            } catch (e) {}
         }
     }
-    function restoreLayers() {
-        for (var i = LSTATE.length - 1; i >= 0; i--) {
-            try { LSTATE[i][0].visible = LSTATE[i][2]; LSTATE[i][0].locked = LSTATE[i][1]; } catch (e) {}
+
+    function openLayerTree(layer, stateArr) {
+        stateArr.push([layer, layer.locked, layer.visible]);
+        layer.locked = false;
+        layer.visible = true;
+        var subs = layer.layers, i;
+        for (i = 0; i < subs.length; i++) openLayerTree(subs[i], stateArr);
+    }
+    function restoreLayerTree(stateArr) {
+        for (var i = stateArr.length - 1; i >= 0; i--) {
+            try {
+                stateArr[i][0].visible = stateArr[i][2];
+                stateArr[i][0].locked = stateArr[i][1];
+            } catch (e) {}
         }
+    }
+
+    // Fast recursive collector for a single layer (direct textFrames + groupItems + sublayers)
+    function collectFromGroup(grp, out) {
+        var tfs = grp.textFrames, i, len = tfs.length;
+        for (i = 0; i < len; i++) out.push(tfs[i]);
+        var grps = grp.groupItems;
+        len = grps.length;
+        for (i = 0; i < len; i++) collectFromGroup(grps[i], out);
+    }
+    function collectLayerTextFrames(layer, out) {
+        var tfs = layer.textFrames, i, len = tfs.length;
+        for (i = 0; i < len; i++) out.push(tfs[i]);
+        var grps = layer.groupItems;
+        len = grps.length;
+        for (i = 0; i < len; i++) collectFromGroup(grps[i], out);
+        var subs = layer.layers;
+        len = subs.length;
+        for (i = 0; i < len; i++) collectLayerTextFrames(subs[i], out);
     }
 
     var CLIPCACHE = [];
@@ -104,14 +197,20 @@
         var i, j, c, bd = null;
         for (i = 0; i < CLIPCACHE.length; i++) if (CLIPCACHE[i][0] === g) return CLIPCACHE[i][1];
         try {
-            for (j = 0; j < g.pathItems.length; j++) { c = g.pathItems[j]; if (c.clipping) { bd = c.geometricBounds; break; } }
-            if (!bd) for (j = 0; j < g.compoundPathItems.length; j++) { c = g.compoundPathItems[j]; if (c.pathItems.length && c.pathItems[0].clipping) { bd = c.geometricBounds; break; } }
+            var pis = g.pathItems, pLen = pis.length;
+            for (j = 0; j < pLen; j++) { c = pis[j]; if (c.clipping) { bd = c.geometricBounds; break; } }
+            if (!bd) {
+                var cpis = g.compoundPathItems, cLen = cpis.length;
+                for (j = 0; j < cLen; j++) { c = cpis[j]; if (c.pathItems.length && c.pathItems[0].clipping) { bd = c.geometricBounds; break; } }
+            }
         } catch (e) {}
         CLIPCACHE.push([g, bd]);
         return bd;
     }
     function clipSafe(it) {
-        var p = it.parent, b = null, cb;
+        var p = it.parent;
+        if (!p || p.typename !== "GroupItem") return true; // fast path: direct layer child
+        var b = null, cb;
         while (p && p.typename === "GroupItem") {
             if (p.clipped) {
                 cb = clipBounds(p);
@@ -123,35 +222,34 @@
         }
         return true;
     }
-    function moveBatch(arr, layerName) {
-        var res = { ok: 0, bad: 0, clipped: 0 };
-        if (!arr.length || CFG.DRY_RUN) { res.ok = arr.length; return res; }
-        var layer = getLayer(layerName), i, tf;
-        for (i = 0; i < arr.length; i++) {
+    function moveBatch(arr, layerName, acc) {
+        if (!arr.length) return;
+        if (CFG.DRY_RUN) { acc.ok += arr.length; return; }
+        var layer = getLayer(layerName), i, tf, len = arr.length;
+        for (i = 0; i < len; i++) {
             tf = arr[i];
             try {
-                if (tf.typename && !tf.parent) continue;
-                if (!clipSafe(tf)) { res.clipped++; continue; }
+                if (!tf || !tf.parent) continue;
+                if (tf.parent === layer) { acc.ok++; continue; } // already directly on target layer
+                if (!clipSafe(tf)) { acc.clipped++; continue; }
                 tf.move(layer, ElementPlacement.PLACEATEND);
-                res.ok++;
+                acc.ok++;
             } catch (e) {
                 try {
                     var lk = tf.locked;
                     tf.locked = false;
                     tf.move(layer, ElementPlacement.PLACEATEND);
                     tf.locked = lk;
-                    res.ok++;
-                } catch (e2) { res.bad++; }
+                    acc.ok++;
+                } catch (e2) { acc.bad++; }
             }
         }
-        return res;
     }
     function styled(orig, rep) {
         if (!CFG.KEEP_CASE) return rep;
         var letters = orig.replace(/[^A-Za-z]/g, "");
         return (letters.length && orig === orig.toUpperCase()) ? rep.toUpperCase() : rep;
     }
-    // CLG / CLG. -> CEILING (case style follows the original: CLG. -> CEILING, clg. -> ceiling, Clg. -> Ceiling)
     function fixCeilingAbbr(str) {
         return String(str).replace(/\bCLG\b\.?/gi, function (m) {
             var letters = m.replace(/[^A-Za-z]/g, "");
@@ -160,7 +258,6 @@
             return "Ceiling";
         });
     }
-    // rename CLG in one frame (raw = its current text, or null to read it)
     function renameCeilingFrame(tf, raw) {
         if (!CFG.REPLACE_CLG || CFG.DRY_RUN) return false;
         try {
@@ -193,21 +290,23 @@
         return pMap;
     }
     function centerTextFrames(targets) {
-        var count = 0, i, tf, oldPos, wasLocked;
+        var count = 0, i, len = targets.length, tf, oldPos, wasLocked, tr;
         if (CFG.DRY_RUN) {
-            for (i = 0; i < targets.length; i++) {
+            for (i = 0; i < len; i++) {
                 if (targets[i] && targets[i].typename === "TextFrame" && targets[i].parent) count++;
             }
             return count;
         }
-        for (i = 0; i < targets.length; i++) {
+        for (i = 0; i < len; i++) {
             tf = targets[i];
             try {
                 if (!tf || tf.typename !== "TextFrame" || !tf.parent) continue;
+                tr = tf.textRange;
+                if (tr.justification === Justification.CENTER) { count++; continue; } // skip already centered
                 wasLocked = tf.locked;
                 if (wasLocked) tf.locked = false;
                 oldPos = tf.position;
-                tf.textRange.justification = Justification.CENTER;
+                tr.justification = Justification.CENTER;
                 tf.position = oldPos;
                 if (wasLocked) tf.locked = true;
                 count++;
@@ -224,8 +323,6 @@
     }
 
     // ======================= libraries: ONLY from the panel payload =======================
-    // The panel (layer_organizer.html) sends { libraries: { rooms, rooms2, small, ceiling } }.
-    // One entry per line:   Find = Replace   (rename + sort)    or    Find   (sort only).   '#' = comment.
     function readPayload() {
         var g = $.global, cand = [g.VG_PAYLOAD, g.panelPayload, g.vgPayload, g.scriptPayload], i, p;
         for (i = 0; i < cand.length; i++) {
@@ -266,7 +363,6 @@
     }
 
     var PAYLOAD = readPayload();
-    // layer names follow the panel (so Apply Standards / Align Vertical use the very same names)
     (function () {
         var st = PAYLOAD && PAYLOAD.standards ? PAYLOAD.standards : null;
         if (!st) return;
@@ -435,201 +531,248 @@
         return splitCount;
     }
 
-    // ======================= single pass over all text =======================
-    var T1 = new Date().getTime();
-    openLayers(doc.layers);
-    var frames = doc.textFrames, n = frames.length, i;
-    var ceilHits = [], roomHits = [], roomHits2 = [], dimHits = [], smallHits = [];
-    var words = [], heights = [], buckets = {}, buckets2 = {}, smallBuckets = {}, ceilBuckets = {};
+    // ======================= layer-by-layer processing =======================
+    var topLayers = [];
+    for (var li0 = 0; li0 < doc.layers.length; li0++) topLayers.push(doc.layers[li0]);
+    var totalLayers = topLayers.length;
+
+    var rC = { ok: 0, bad: 0, clipped: 0 };
+    var rR = { ok: 0, bad: 0, clipped: 0 };
+    var rR2 = { ok: 0, bad: 0, clipped: 0 };
+    var rD = { ok: 0, bad: 0, clipped: 0 };
+    var rS = { ok: 0, bad: 0, clipped: 0 };
+
     var repState = { count: 0 }, joinState = { count: 0 }, log = [];
+    var totalScanned = 0, centeredCount = 0;
     var nCeil1 = 0, nCeilLib = 0, nCeilSplit = 0, nRoom1 = 0, nRoom2 = 0, nSplit2 = 0, nDim = 0, nSmall1 = 0, nSplit = 0, nSmallSplit = 0, nPairs = 0;
+    var totalWords = 0, unpairedHeights = 0;
+    var tScan = 0, tPair = 0, tMove = 0, tCenter = 0;
 
-    for (i = 0; i < n; i++) {
-        var tf = frames[i];
-        try {
-            var s = tf.contents;
-            if (!s || s.length > CFG.MAX_TEXT_LEN) continue;
-            var raw = s;
-            s = norm(s);
-            if (s === "") continue;
-            var u = s.toUpperCase(), e1, e2, es, ec;
+    PROG.init(totalLayers);
 
-            if (CFG.DO_SMALL && (es = smallMap[u])) {
-                smallHits.push(tf);
-                nSmall1++;
-                if (es.rep && !CFG.DRY_RUN) {
-                    var nss = styled(s, es.rep);
-                    tf.contents = nss;
-                    repState.count++;
-                    log.push(s + " -> " + nss + " [Small]");
-                }
+    try {
+        for (var lIdx = 0; lIdx < totalLayers; lIdx++) {
+            var curLayer = topLayers[lIdx];
+            var curLayerName = curLayer.name;
+            var layerState = [];
+
+            PROG.update(lIdx + 1, totalLayers, curLayerName, "Collecting text frames...", totalScanned, rC.ok + rR.ok + rR2.ok + rD.ok + rS.ok, true);
+
+            openLayerTree(curLayer, layerState);
+
+            var tA = new Date().getTime();
+            var frames = [];
+            collectLayerTextFrames(curLayer, frames);
+            var n = frames.length;
+            totalScanned += n;
+
+            if (n === 0) {
+                restoreLayerTree(layerState);
                 continue;
             }
-            if (CFG.DO_ROOMS && (e1 = map[u])) {
-                roomHits.push(tf);
-                nRoom1++;
-                if (e1.rep && !CFG.DRY_RUN) {
-                    var ns = styled(s, e1.rep);
-                    tf.contents = ns;
-                    repState.count++;
-                    log.push(s + " -> " + ns);
+
+            var ceilHits = [], roomHits = [], roomHits2 = [], dimHits = [], smallHits = [];
+            var words = [], heights = [], buckets = {}, buckets2 = {}, smallBuckets = {}, ceilBuckets = {};
+
+            for (var i = 0; i < n; i++) {
+                if ((i & 63) === 0) {
+                    PROG.update(lIdx + 1, totalLayers, curLayerName, "Scanning " + (i + 1) + " / " + n + "...", totalScanned, rC.ok + rR.ok + rR2.ok + rD.ok + rS.ok, false);
                 }
-                continue;
+                var tf = frames[i];
+                try {
+                    var s = tf.contents;
+                    if (!s || s.length > CFG.MAX_TEXT_LEN) continue;
+                    var raw = s;
+                    s = norm(s);
+                    if (s === "") continue;
+                    var u = s.toUpperCase(), e1, e2, es, ec;
+
+                    if (CFG.DO_SMALL && (es = smallMap[u])) {
+                        smallHits.push(tf);
+                        nSmall1++;
+                        if (es.rep && !CFG.DRY_RUN) {
+                            var nss = styled(s, es.rep);
+                            tf.contents = nss;
+                            repState.count++;
+                            log.push(s + " -> " + nss + " [Small]");
+                        }
+                        continue;
+                    }
+                    if (CFG.DO_ROOMS && (e1 = map[u])) {
+                        roomHits.push(tf);
+                        nRoom1++;
+                        if (e1.rep && !CFG.DRY_RUN) {
+                            var ns = styled(s, e1.rep);
+                            tf.contents = ns;
+                            repState.count++;
+                            log.push(s + " -> " + ns);
+                        }
+                        continue;
+                    }
+                    if (CFG.DO_ROOMS2 && (e2 = map2[u])) {
+                        roomHits2.push(tf);
+                        nRoom2++;
+                        if (e2.rep && !CFG.DRY_RUN) {
+                            var ns2 = styled(s, e2.rep);
+                            tf.contents = ns2;
+                            repState.count++;
+                            log.push(s + " -> " + ns2 + " [Room Names 2]");
+                        }
+                        continue;
+                    }
+                    if (CFG.DO_CEILING) {
+                        if ((ec = ceilMap[u])) {
+                            ceilHits.push(tf);
+                            nCeilLib++;
+                            if (ec.rep && !CFG.DRY_RUN) {
+                                var nsc = styled(s, ec.rep);
+                                tf.contents = nsc;
+                                repState.count++;
+                                log.push(s + " -> " + nsc + " [Ceiling]");
+                            } else {
+                                renameCeilingFrame(tf, raw);
+                            }
+                            continue;
+                        }
+                        if (anyMatch(CFG.CEILING_PATTERNS, s)) {
+                            ceilHits.push(tf);
+                            nCeil1++;
+                            renameCeilingFrame(tf, raw);
+                            continue;
+                        }
+                        if (CFG.CEILING_WORD.test(s)) { words.push(boxOf(tf, s, u)); continue; }
+                        if (CFG.CEILING_HEIGHT.test(s)) { heights.push(boxOf(tf, s, u)); continue; }
+                    }
+                    if (CFG.DO_DIMS && anyMatch(CFG.DIM_PATTERNS, s)) { dimHits.push(tf); nDim++; continue; }
+
+                    var spl = CFG.DO_SMALL ? smallPartMap[u] : null;
+                    if (spl) {
+                        var sbx = boxOf(tf, s, u), sq, spe, sbk;
+                        for (sq = 0; sq < spl.length; sq++) {
+                            spe = spl[sq];
+                            sbk = spe.ei + ":" + spe.cut;
+                            if (!smallBuckets[sbk]) smallBuckets[sbk] = { ei: spe.ei, cut: spe.cut, A: [], B: [] };
+                            smallBuckets[sbk][spe.role].push(sbx);
+                        }
+                    }
+                    var pl2 = CFG.DO_ROOMS2 ? partMap2[u] : null;
+                    if (pl2) {
+                        var bx2 = boxOf(tf, s, u), q2, pe2, bk2;
+                        for (q2 = 0; q2 < pl2.length; q2++) {
+                            pe2 = pl2[q2];
+                            bk2 = pe2.ei + ":" + pe2.cut;
+                            if (!buckets2[bk2]) buckets2[bk2] = { ei: pe2.ei, cut: pe2.cut, A: [], B: [] };
+                            buckets2[bk2][pe2.role].push(bx2);
+                        }
+                    }
+                    var pl = CFG.DO_ROOMS ? partMap[u] : null;
+                    if (pl) {
+                        var bx = boxOf(tf, s, u), q, pe, bk;
+                        for (q = 0; q < pl.length; q++) {
+                            pe = pl[q];
+                            bk = pe.ei + ":" + pe.cut;
+                            if (!buckets[bk]) buckets[bk] = { ei: pe.ei, cut: pe.cut, A: [], B: [] };
+                            buckets[bk][pe.role].push(bx);
+                        }
+                    }
+                    var cpl = CFG.DO_CEILING ? ceilPartMap[u] : null;
+                    if (cpl) {
+                        var cbx = boxOf(tf, s, u), cq, cpe, cbk;
+                        for (cq = 0; cq < cpl.length; cq++) {
+                            cpe = cpl[cq];
+                            cbk = cpe.ei + ":" + cpe.cut;
+                            if (!ceilBuckets[cbk]) ceilBuckets[cbk] = { ei: cpe.ei, cut: cpe.cut, A: [], B: [] };
+                            ceilBuckets[cbk][cpe.role].push(cbx);
+                        }
+                    }
+                } catch (eFrame) {}
             }
-            if (CFG.DO_ROOMS2 && (e2 = map2[u])) {
-                roomHits2.push(tf);
-                nRoom2++;
-                if (e2.rep && !CFG.DRY_RUN) {
-                    var ns2 = styled(s, e2.rep);
-                    tf.contents = ns2;
-                    repState.count++;
-                    log.push(s + " -> " + ns2 + " [Room Names 2]");
-                }
-                continue;
-            }
-            if (CFG.DO_CEILING) {
-                if ((ec = ceilMap[u])) {
-                    ceilHits.push(tf);
-                    nCeilLib++;
-                    if (ec.rep && !CFG.DRY_RUN) {
-                        var nsc = styled(s, ec.rep);
-                        tf.contents = nsc;
-                        repState.count++;
-                        log.push(s + " -> " + nsc + " [Ceiling]");
+            var tB = new Date().getTime();
+            tScan += (tB - tA);
+
+            // ---- ceiling pairs (within this layer)
+            PROG.update(lIdx + 1, totalLayers, curLayerName, "Pairing split labels...", totalScanned, rC.ok + rR.ok + rR2.ok + rD.ok + rS.ok, false);
+            var k2;
+            totalWords += words.length;
+            if (words.length || heights.length) {
+                var cp = pairUp(heights, words, CFG.CEILING_PAIR_MAX_DIST_PT);
+                for (k2 = 0; k2 < cp.length; k2++) {
+                    var hBox = cp[k2][0], wBox = cp[k2][1];
+                    if (hBox.tf === wBox.tf) continue;
+                    ceilHits.push(hBox.tf);
+                    nPairs++;
+                    if (CFG.JOIN_CEILING_PAIRS) {
+                        if (!CFG.DRY_RUN) {
+                            try {
+                                var joinedCeil = norm(hBox.s + " " + wBox.s);
+                                if (CFG.REPLACE_CLG) {
+                                    var fixedCeil = fixCeilingAbbr(joinedCeil);
+                                    if (fixedCeil !== joinedCeil) { joinedCeil = fixedCeil; repState.count++; }
+                                }
+                                hBox.tf.contents = joinedCeil;
+                                joinState.count++;
+                                log.push(hBox.s + " + " + wBox.s + " -> " + joinedCeil + " [1-line Ceiling]");
+                                if (CFG.REMOVE_MERGED_CEILING_SECOND_FRAME) {
+                                    try { wBox.tf.remove(); } catch (eCeilRm) { wBox.tf.contents = ""; }
+                                } else {
+                                    wBox.tf.contents = "";
+                                }
+                            } catch (eCeilJoin) {
+                                ceilHits.push(wBox.tf);
+                            }
+                        }
                     } else {
-                        renameCeilingFrame(tf, raw);
-                    }
-                    continue;
-                }
-                if (anyMatch(CFG.CEILING_PATTERNS, s)) {
-                    ceilHits.push(tf);
-                    nCeil1++;
-                    renameCeilingFrame(tf, raw);          // 20' CLG. -> 20' CEILING   (20' CEILING. is only moved)
-                    continue;
-                }
-                if (CFG.CEILING_WORD.test(s)) { words.push(boxOf(tf, s, u)); continue; }
-                if (CFG.CEILING_HEIGHT.test(s)) { heights.push(boxOf(tf, s, u)); continue; }
-            }
-            if (CFG.DO_DIMS && anyMatch(CFG.DIM_PATTERNS, s)) { dimHits.push(tf); nDim++; continue; }
-
-            var spl = CFG.DO_SMALL ? smallPartMap[u] : null;
-            if (spl) {
-                var sbx = boxOf(tf, s, u), sq, spe, sbk;
-                for (sq = 0; sq < spl.length; sq++) {
-                    spe = spl[sq];
-                    sbk = spe.ei + ":" + spe.cut;
-                    if (!smallBuckets[sbk]) smallBuckets[sbk] = { ei: spe.ei, cut: spe.cut, A: [], B: [] };
-                    smallBuckets[sbk][spe.role].push(sbx);
-                }
-            }
-            var pl2 = CFG.DO_ROOMS2 ? partMap2[u] : null;
-            if (pl2) {
-                var bx2 = boxOf(tf, s, u), q2, pe2, bk2;
-                for (q2 = 0; q2 < pl2.length; q2++) {
-                    pe2 = pl2[q2];
-                    bk2 = pe2.ei + ":" + pe2.cut;
-                    if (!buckets2[bk2]) buckets2[bk2] = { ei: pe2.ei, cut: pe2.cut, A: [], B: [] };
-                    buckets2[bk2][pe2.role].push(bx2);
-                }
-            }
-            var pl = CFG.DO_ROOMS ? partMap[u] : null;
-            if (pl) {
-                var bx = boxOf(tf, s, u), q, pe, bk;
-                for (q = 0; q < pl.length; q++) {
-                    pe = pl[q];
-                    bk = pe.ei + ":" + pe.cut;
-                    if (!buckets[bk]) buckets[bk] = { ei: pe.ei, cut: pe.cut, A: [], B: [] };
-                    buckets[bk][pe.role].push(bx);
-                }
-            }
-            var cpl = CFG.DO_CEILING ? ceilPartMap[u] : null;
-            if (cpl) {
-                var cbx = boxOf(tf, s, u), cq, cpe, cbk;
-                for (cq = 0; cq < cpl.length; cq++) {
-                    cpe = cpl[cq];
-                    cbk = cpe.ei + ":" + cpe.cut;
-                    if (!ceilBuckets[cbk]) ceilBuckets[cbk] = { ei: cpe.ei, cut: cpe.cut, A: [], B: [] };
-                    ceilBuckets[cbk][cpe.role].push(cbx);
-                }
-            }
-        } catch (eFrame) {}
-    }
-    var T2 = new Date().getTime();
-
-    // ---- ceiling pairs
-    var k2, unpairedHeights = 0;
-    if (words.length || heights.length) {
-        var cp = pairUp(heights, words, CFG.CEILING_PAIR_MAX_DIST_PT);
-        for (k2 = 0; k2 < cp.length; k2++) {
-            var hBox = cp[k2][0], wBox = cp[k2][1];
-            if (hBox.tf === wBox.tf) continue;
-            ceilHits.push(hBox.tf);
-            nPairs++;
-            if (CFG.JOIN_CEILING_PAIRS) {
-                if (!CFG.DRY_RUN) {
-                    try {
-                        var joinedCeil = norm(hBox.s + " " + wBox.s);
-                        if (CFG.REPLACE_CLG) {
-                            var fixedCeil = fixCeilingAbbr(joinedCeil);
-                            if (fixedCeil !== joinedCeil) { joinedCeil = fixedCeil; repState.count++; }
-                        }
-                        hBox.tf.contents = joinedCeil;
-                        joinState.count++;
-                        log.push(hBox.s + " + " + wBox.s + " -> " + joinedCeil + " [1-line Ceiling]");
-                        if (CFG.REMOVE_MERGED_CEILING_SECOND_FRAME) {
-                            try { wBox.tf.remove(); } catch (eCeilRm) { wBox.tf.contents = ""; }
-                        } else {
-                            wBox.tf.contents = "";
-                        }
-                    } catch (eCeilJoin) {
                         ceilHits.push(wBox.tf);
+                        renameCeilingFrame(wBox.tf, null);
                     }
                 }
-            } else {
-                ceilHits.push(wBox.tf);
-                renameCeilingFrame(wBox.tf, null);
+                for (k2 = 0; k2 < words.length; k2++) {
+                    if (!words[k2].used) {
+                        ceilHits.push(words[k2].tf);
+                        renameCeilingFrame(words[k2].tf, null);
+                    }
+                }
+                for (k2 = 0; k2 < heights.length; k2++) {
+                    if (!heights[k2].used) unpairedHeights++;
+                }
             }
-        }
-        for (k2 = 0; k2 < words.length; k2++) {
-            if (!words[k2].used) {
-                ceilHits.push(words[k2].tf);
-                renameCeilingFrame(words[k2].tf, null);        // lone "CLG." -> "CEILING"
+
+            // ---- small, rooms & ceiling library split pairs
+            nSmallSplit += resolveSplitBuckets(smallBuckets, smallLib, smallHits, repState, joinState, " [Small]", CFG.PAIR_MAX_DIST_PT);
+            nSplit += resolveSplitBuckets(buckets, lib, roomHits, repState, joinState, "", CFG.PAIR_MAX_DIST_PT);
+            nSplit2 += resolveSplitBuckets(buckets2, lib2, roomHits2, repState, joinState, " [Room Names 2]", CFG.PAIR_MAX_DIST_PT);
+            nCeilSplit += resolveSplitBuckets(ceilBuckets, ceilLib, ceilHits, repState, joinState, " [Ceiling]", CFG.PAIR_MAX_DIST_PT);
+            var tC = new Date().getTime();
+            tPair += (tC - tB);
+
+            // ---- move matched frames from this layer
+            PROG.update(lIdx + 1, totalLayers, curLayerName, "Moving sorted frames...", totalScanned, rC.ok + rR.ok + rR2.ok + rD.ok + rS.ok, false);
+            moveBatch(ceilHits, CFG.LAYER_CEILING, rC);
+            moveBatch(roomHits, CFG.LAYER_ROOMS, rR);
+            moveBatch(roomHits2, CFG.LAYER_ROOMS2, rR2);
+            moveBatch(dimHits, CFG.LAYER_DIMS, rD);
+            moveBatch(smallHits, CFG.LAYER_SMALL, rS);
+            var tD = new Date().getTime();
+            tMove += (tD - tC);
+
+            // ---- center text frames while layer is already unlocked
+            if (CFG.CENTER_ALL_TEXT_AT_END) {
+                PROG.update(lIdx + 1, totalLayers, curLayerName, "Centering text...", totalScanned, rC.ok + rR.ok + rR2.ok + rD.ok + rS.ok, false);
+                var centerTargets = CFG.CENTER_ONLY_SORTED_TEXT
+                    ? [].concat(ceilHits, roomHits, roomHits2, dimHits, smallHits)
+                    : frames;
+                centeredCount += centerTextFrames(centerTargets);
             }
+            var tE = new Date().getTime();
+            tCenter += (tE - tD);
+
+            restoreLayerTree(layerState);
         }
-        for (k2 = 0; k2 < heights.length; k2++) {
-            if (!heights[k2].used) unpairedHeights++;
-        }
+    } finally {
+        restoreTargetLayers();
+        PROG.close();
     }
 
-    // ---- small, rooms & ceiling library split pairs
-    nSmallSplit = resolveSplitBuckets(smallBuckets, smallLib, smallHits, repState, joinState, " [Small]", CFG.PAIR_MAX_DIST_PT);
-    nSplit = resolveSplitBuckets(buckets, lib, roomHits, repState, joinState, "", CFG.PAIR_MAX_DIST_PT);
-    nSplit2 = resolveSplitBuckets(buckets2, lib2, roomHits2, repState, joinState, " [Room Names 2]", CFG.PAIR_MAX_DIST_PT);
-    nCeilSplit = resolveSplitBuckets(ceilBuckets, ceilLib, ceilHits, repState, joinState, " [Ceiling]", CFG.PAIR_MAX_DIST_PT);
-    var T3 = new Date().getTime();
-
-    // ---- move everything, one batch per layer
-    var rC = moveBatch(ceilHits, CFG.LAYER_CEILING);
-    var rR = moveBatch(roomHits, CFG.LAYER_ROOMS);
-    var rR2 = moveBatch(roomHits2, CFG.LAYER_ROOMS2);
-    var rD = moveBatch(dimHits, CFG.LAYER_DIMS);
-    var rS = moveBatch(smallHits, CFG.LAYER_SMALL);
-    var T4 = new Date().getTime();
-    restoreLayers();
-
-    // ---- end step: align text to CENTER without changing position
-    var centeredCount = 0;
-    if (CFG.CENTER_ALL_TEXT_AT_END) {
-        openLayers(doc.layers);
-        var centerTargets = [];
-        if (CFG.CENTER_ONLY_SORTED_TEXT) {
-            centerTargets = centerTargets.concat(ceilHits, roomHits, roomHits2, dimHits, smallHits);
-        } else {
-            for (i = 0; i < doc.textFrames.length; i++) centerTargets.push(doc.textFrames[i]);
-        }
-        centeredCount = centerTextFrames(centerTargets);
-        restoreLayers();
-    }
     var T5 = new Date().getTime();
 
     function line(label, r, layer, extra) {
@@ -641,14 +784,14 @@
 
     var totalMoved = rC.ok + rR.ok + rR2.ok + rD.ok + rS.ok;
     var shortSummary = (CFG.DRY_RUN ? "[Dry Run] " : "") +
-        "Scanned " + n + " frames, sorted " + totalMoved + " across layers" +
+        "Scanned " + totalScanned + " frames across " + totalLayers + " layers, sorted " + totalMoved +
         (joinState.count || repState.count ? " (joined " + joinState.count + ", renamed " + repState.count + ")" : "") +
         " in " + ((T5 - T0) / 1000).toFixed(2) + "s.";
 
     var msg = [];
-    msg.push((CFG.DRY_RUN ? "DRY RUN - nothing changed\n" : "") + "Text frames scanned: " + n);
+    msg.push((CFG.DRY_RUN ? "DRY RUN - nothing changed\n" : "") + "Text frames scanned: " + totalScanned + " (" + totalLayers + " layers)");
     if (libWarn) msg.push("WARNING: " + libWarn);
-    if (CFG.DO_CEILING) msg.push(line("Ceiling height", rC, CFG.LAYER_CEILING, nCeil1 + " pattern, " + nCeilLib + " lib, " + nCeilSplit + " lib split, " + nPairs + " joined 1-line pair(s), " + (words.length - nPairs) + " lone CEILING word(s), " + unpairedHeights + " unpaired height(s)") + "\n  Ceiling lib: " + ceilSrc + " (" + ceilLib.length + " entries)");
+    if (CFG.DO_CEILING) msg.push(line("Ceiling height", rC, CFG.LAYER_CEILING, nCeil1 + " pattern, " + nCeilLib + " lib, " + nCeilSplit + " lib split, " + nPairs + " joined 1-line pair(s), " + (totalWords - nPairs) + " lone CEILING word(s), " + unpairedHeights + " unpaired height(s)") + "\n  Ceiling lib: " + ceilSrc + " (" + ceilLib.length + " entries)");
     if (CFG.DO_ROOMS) msg.push(line("Room names", rR, CFG.LAYER_ROOMS, nRoom1 + " whole + " + nSplit + " split pair(s)") + "\n  Library: " + libSrc + " (" + lib.length + " entries)");
     if (CFG.DO_ROOMS2) msg.push(line("Secondary room names", rR2, CFG.LAYER_ROOMS2, nRoom2 + " whole + " + nSplit2 + " split pair(s)") + "\n  Library: " + rooms2Src + " (" + lib2.length + " entries)");
     if (CFG.DO_DIMS) msg.push(line("Dimensions", rD, CFG.LAYER_DIMS));
@@ -659,7 +802,7 @@
     if (CFG.CENTER_ALL_TEXT_AT_END) {
         msg.push("Centered (position preserved): " + centeredCount + (CFG.CENTER_ONLY_SORTED_TEXT ? " (sorted only)" : " (all text frames)"));
     }
-    msg.push("Time: " + ((T5 - T0) / 1000).toFixed(2) + " s   (scan " + ((T2 - T1) / 1000).toFixed(2) + "  pair " + ((T3 - T2) / 1000).toFixed(2) + "  move " + ((T4 - T3) / 1000).toFixed(2) + "  center " + ((T5 - T4) / 1000).toFixed(2) + ")");
+    msg.push("Time: " + ((T5 - T0) / 1000).toFixed(2) + " s   (scan " + (tScan / 1000).toFixed(2) + "  pair " + (tPair / 1000).toFixed(2) + "  move " + (tMove / 1000).toFixed(2) + "  center " + (tCenter / 1000).toFixed(2) + ")");
 
     var fullReport = msg.join("\n");
     $.writeln(fullReport);
