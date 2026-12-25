@@ -1,14 +1,24 @@
 #target illustrator
 // sh_text_clean.jsx
-    
 (function () {
-    if (!app.documents.length) return '{"ok":false,"error":"Open a document first."}';
+    var STEP = "loading";
+    function json(ok, text) {
+        var e = String(text).replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/[\r\n]+/g, " ");
+        return '{"ok":' + ok + ',"message":"' + e + '","error":"' + (ok ? "" : e) + '","log":["' + e + '"]}';
+    }
+    function fail(text) {
+        if (typeof alert === "function") alert(text);
+        return json(false, text);
+    }
+    function main() {
+    if (!app.documents.length) return fail("Open a document first.");
     var doc = app.activeDocument, T0 = new Date().getTime();
 
     function secs() { return ((new Date().getTime() - T0) / 1000).toFixed(1) + "s"; }
     function result(text) {
         var e = String(text).replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/[\r\n]+/g, " ");
         $.writeln(text);
+        if (typeof alert === "function") alert(text);
         return '{"ok":true,"message":"' + e + '","log":["' + e + '"]}';
     }
     var layerState = [];
@@ -42,7 +52,7 @@
         return null;
     }
     var PAY = readPayload();
-    if (!PAY || !PAY.libraries) return '{"ok":false,"error":"No libraries received - run this from the panel."}';
+    if (!PAY || !PAY.libraries) return fail("No libraries received - run this from the panel.");
 
     var NAME = { small: "Small", rooms: "Room Names", rooms2: "Room Names 2", ceiling: "Ceiling Height", dimensions: "Dimensions" };
     for (var key in NAME) if (PAY.standards && PAY.standards[key] && PAY.standards[key].layerName) NAME[key] = PAY.standards[key].layerName;
@@ -241,19 +251,25 @@
         return true;
     }
 
+    function add(moves, target, tf) { (moves[target] = moves[target] || []).push(tf); }
+
+    STEP = "starting";
     var oldActive = doc.activeLayer;
     toggleOutline();
     try {
+        STEP = "unlocking layers";
         unlockLayers(doc.layers);
+        STEP = "reading text";
         var all = allText(), frames = [], i;
         for (i = 0; i < all.length; i++) if (!skip[all[i].layer.name]) frames.push(all[i]);
+        STEP = "matching " + frames.length + " texts";
         var found = classify(frames), moves = {};
-        function add(target, tf) { (moves[target] = moves[target] || []).push(tf); }
-        for (i = 0; i < found.singles.length; i++) add(found.singles[i].target, found.singles[i].tf);
-        for (i = 0; i < found.pairs.length; i++) { add(found.pairs[i].target, found.pairs[i].a.tf); add(found.pairs[i].target, found.pairs[i].b.tf); }
+        for (i = 0; i < found.singles.length; i++) add(moves, found.singles[i].target, found.singles[i].tf);
+        for (i = 0; i < found.pairs.length; i++) { add(moves, found.pairs[i].target, found.pairs[i].a.tf); add(moves, found.pairs[i].target, found.pairs[i].b.tf); }
         var matchedAt = secs(), report = "";
 
         for (var target in moves) {
+            STEP = "moving to " + NAME[target];
             var name = NAME[target], layer = findLayer(doc.layers, name);
             if (!layer) { layer = doc.layers.add(); layer.name = name; }
             var bulk = [], list = moves[target];
@@ -274,4 +290,7 @@
     }
     return result("Sorted" + report + " | bulk " + stats.bulk + ", one-by-one " + stats.single + ", failed " + stats.failed +
         ", cropped " + stats.cropped + " | matching " + matchedAt + ", total " + secs());
+    }
+    try { return main(); }
+    catch (err) { return fail("Script error at step '" + STEP + "', line " + err.line + ": " + err.message); }
 })();
