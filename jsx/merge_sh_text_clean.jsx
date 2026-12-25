@@ -1,5 +1,6 @@
 #target illustrator
 // merge_sh_text_clean.jsx
+    
 (function () {
     if (!app.documents.length) return '{"ok":false,"error":"Open a document first."}';
     var doc = app.activeDocument, T0 = new Date().getTime();
