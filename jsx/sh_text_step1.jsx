@@ -15,10 +15,6 @@
     }
 
     function json(ok, text) {
-        var e = String(text)
-            .replace(/\\/g, "\\\\")
-            .replace(/"/g, '\\"')
-            .replace(/[\r\n]+/g, " ");
         var q = escapeJsonString(text);
         return '{"ok":' + (ok ? "true" : "false") + ',"message":' + q + ',"error":' + (ok ? '""' : q) + ',"log":[' + q + ']}';
     }
@@ -45,10 +41,12 @@
         function unlockLayers(layers) {
             for (var i = 0; i < layers.length; i++) {
                 var l = layers[i];
-                layerState.push([l, l.locked, l.visible]);
-                l.locked = false;
-                l.visible = true;
-                unlockLayers(l.layers);
+                if (l.locked || !l.visible) {
+                    layerState.push([l, l.locked, l.visible]);
+                    if (l.locked) l.locked = false;
+                    if (!l.visible) l.visible = true;
+                }
+                if (l.layers && l.layers.length) unlockLayers(l.layers);
             }
         }
 
@@ -59,12 +57,6 @@
                     layerState[i][0].locked = layerState[i][1];
                 } catch (e) {}
             }
-        }
-
-        function allText() {   // flat list: no walking through graphic groups
-            var c = doc.textFrames, out = [], i, n = c.length;
-            for (i = 0; i < n; i++) out.push(c[i]);
-            return out;
         }
 
         function readPayload() {
@@ -158,6 +150,7 @@
         }
 
         function pairUp(A, B) {   // nearest pairs within 120 pt, via a grid
+            if (!A.length || !B.length) return [];
             var CELL = 120, grid = {}, cand = [], out = [], i, k, dx, dy;
             for (i = 0; i < A.length; i++) {
                 var key = Math.floor((A[i].l + A[i].r) / 2 / CELL) + "," + Math.floor((A[i].t + A[i].b) / 2 / CELL);
@@ -209,11 +202,15 @@
                         }
                     }
                     if (!target && any(CEIL, s)) target = "ceiling";
-                    if (!target && WORD.test(s)) { words.push(box(tf, s)); continue; }
-                    if (!target && HEIGHT.test(s)) { heights.push(box(tf, s)); continue; }
-                    if (!target && any(DIMS, s)) target = "dimensions";
                     if (target) {
                         singles.push({ tf: tf, target: target, raw: raw, s: s, rep: hit ? hit.rep : "" });
+                        continue;
+                    }
+                    // Only read geometricBounds for frames that may participate in pairs
+                    if (WORD.test(s)) { words.push(box(tf, s)); continue; }
+                    if (HEIGHT.test(s)) { heights.push(box(tf, s)); continue; }
+                    if (any(DIMS, s)) {
+                        singles.push({ tf: tf, target: "dimensions", raw: raw, s: s, rep: "" });
                         continue;
                     }
                     var bx = null;
@@ -237,6 +234,7 @@
                 }
             }
             for (var key2 in buckets) {
+                if (!buckets.hasOwnProperty(key2)) continue;
                 var B = buckets[key2], A = [], C = [];
                 for (i = 0; i < B.A.length; i++) if (!B.A[i].used) A.push(B.A[i]);
                 for (i = 0; i < B.B.length; i++) if (!B.B[i].used) C.push(B.B[i]);
@@ -252,14 +250,16 @@
         function findLayer(layers, name) {
             for (var i = 0; i < layers.length; i++) {
                 if (layers[i].name === name) return layers[i];
-                var sub = findLayer(layers[i].layers, name);
-                if (sub) return sub;
+                if (layers[i].layers && layers[i].layers.length) {
+                    var sub = findLayer(layers[i].layers, name);
+                    if (sub) return sub;
+                }
             }
             return null;
         }
 
         var clipById = {}, clipList = [];
-        function cropped(tf) {   // true if moving it out of its clip group would reveal hidden text
+        function cropped(tf) {
             var p = tf.parent, b = null;
             while (p && p.typename === "GroupItem") {
                 var key = p.uuid ? "g" + p.uuid : null, info = key ? clipById[key] : null;
@@ -316,7 +316,7 @@
 
         var logFile = new File(Folder.desktop + "/vg_text_log.txt");
         logFile.open("w"); logFile.close();
-        function mark(text) {   // saved at once, so it survives a freeze
+        function mark(text) {
             logFile.open("a"); logFile.writeln(secs() + "  " + text); logFile.close();
         }
 
@@ -331,10 +331,10 @@
             STEP = "unlocking layers";
             unlockLayers(doc.layers);
             STEP = "reading text"; mark("reading text");
-            var all = allText(), frames = [], i;
-            for (i = 0; i < all.length; i++) {
+            var c = doc.textFrames, frames = [], i;
+            for (i = 0; i < c.length; i++) {
                 try {
-                    if (!skip[all[i].layer.name]) frames.push(all[i]);
+                    if (!skip[c[i].layer.name]) frames.push(c[i]);
                 } catch (ignore) {}
             }
             STEP = "matching " + frames.length + " texts";
