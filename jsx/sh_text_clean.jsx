@@ -27,6 +27,7 @@
         DO_ROOMS2: true,
         DO_DIMS: true,
         DO_SMALL: true,
+        SKIP_EXISTING_LAYERS: true,     // true = ignore texts already in Small, Room Names, Ceiling Height
         DRY_RUN: false,                 // true = only count, change nothing
         SILENT: !!hasPanelBridge,       // true = no final alert when run from panel
         SHOW_PROGRESS: true,            // true = show live ScriptUI progress palette
@@ -43,7 +44,7 @@
         KEEP_TWO_LINE_BREAK: true,      // true = join split room/small pair with Illustrator line break "\r" to keep 2 lines
         REMOVE_MERGED_SECOND_FRAME: true, // true = remove B1.tf after joining into A1.tf (false = clear B1.tf text)
         CENTER_ALL_TEXT_AT_END: true,   // true = center-justify text frames without moving position
-        CENTER_ONLY_SORTED_TEXT: false, // false = all text frames; true = only frames sorted in this run
+        CENTER_ONLY_SORTED_TEXT: false, // false = all processed text frames; true = only frames sorted in this run
 
         // whole-frame ceiling labels; trailing period and the CLG abbreviation are accepted:
         //   12' CEILING   20' CEILING.   20' CLG.   20' CLG   10'-6" CEILING   12 FT CLG.
@@ -121,6 +122,7 @@
         return false;
     }
 
+    var SKIP_LAYERS = {};
     var LAYER_CACHE = {};
     var TARGET_LAYER_STATE = [];
     function findLayer(layers, name) {
@@ -162,7 +164,10 @@
         layer.locked = false;
         layer.visible = true;
         var subs = layer.layers, i;
-        for (i = 0; i < subs.length; i++) openLayerTree(subs[i], stateArr);
+        for (i = 0; i < subs.length; i++) {
+            if (CFG.SKIP_EXISTING_LAYERS && SKIP_LAYERS[subs[i].name]) continue;
+            openLayerTree(subs[i], stateArr);
+        }
     }
     function restoreLayerTree(stateArr) {
         for (var i = stateArr.length - 1; i >= 0; i--) {
@@ -189,7 +194,10 @@
         for (i = 0; i < len; i++) collectFromGroup(grps[i], out);
         var subs = layer.layers;
         len = subs.length;
-        for (i = 0; i < len; i++) collectLayerTextFrames(subs[i], out);
+        for (i = 0; i < len; i++) {
+            if (CFG.SKIP_EXISTING_LAYERS && SKIP_LAYERS[subs[i].name]) continue;
+            collectLayerTextFrames(subs[i], out);
+        }
     }
 
     var CLIPCACHE = [];
@@ -373,6 +381,14 @@
         if (nm(st.ceiling)) CFG.LAYER_CEILING = nm(st.ceiling);
         if (nm(st.small)) CFG.LAYER_SMALL = nm(st.small);
     })();
+
+    // Build skip map after panel layer-name overrides
+    if (CFG.SKIP_EXISTING_LAYERS) {
+        SKIP_LAYERS[CFG.LAYER_SMALL] = true;
+        SKIP_LAYERS[CFG.LAYER_ROOMS] = true;
+        SKIP_LAYERS[CFG.LAYER_CEILING] = true;
+    }
+
     var LIBS = (PAYLOAD && PAYLOAD.libraries) ? PAYLOAD.libraries : null;
     var libWarn = LIBS ? "" : "No libraries received from the panel - Room Names, Small, and Ceiling library matching skipped (press Clean Texts in the panel).";
 
@@ -533,7 +549,15 @@
 
     // ======================= layer-by-layer processing =======================
     var topLayers = [];
-    for (var li0 = 0; li0 < doc.layers.length; li0++) topLayers.push(doc.layers[li0]);
+    var skippedLayerNames = [];
+    for (var li0 = 0; li0 < doc.layers.length; li0++) {
+        var candidateLayer = doc.layers[li0];
+        if (CFG.SKIP_EXISTING_LAYERS && SKIP_LAYERS[candidateLayer.name]) {
+            skippedLayerNames.push(candidateLayer.name);
+            continue;
+        }
+        topLayers.push(candidateLayer);
+    }
     var totalLayers = topLayers.length;
 
     var rC = { ok: 0, bad: 0, clipped: 0 };
@@ -789,7 +813,7 @@
         " in " + ((T5 - T0) / 1000).toFixed(2) + "s.";
 
     var msg = [];
-    msg.push((CFG.DRY_RUN ? "DRY RUN - nothing changed\n" : "") + "Text frames scanned: " + totalScanned + " (" + totalLayers + " layers)");
+    msg.push((CFG.DRY_RUN ? "DRY RUN - nothing changed\n" : "") + "Text frames scanned: " + totalScanned + " (" + totalLayers + " layers processed" + (skippedLayerNames.length ? ", skipped: " + skippedLayerNames.join(", ") : "") + ")");
     if (libWarn) msg.push("WARNING: " + libWarn);
     if (CFG.DO_CEILING) msg.push(line("Ceiling height", rC, CFG.LAYER_CEILING, nCeil1 + " pattern, " + nCeilLib + " lib, " + nCeilSplit + " lib split, " + nPairs + " joined 1-line pair(s), " + (totalWords - nPairs) + " lone CEILING word(s), " + unpairedHeights + " unpaired height(s)") + "\n  Ceiling lib: " + ceilSrc + " (" + ceilLib.length + " entries)");
     if (CFG.DO_ROOMS) msg.push(line("Room names", rR, CFG.LAYER_ROOMS, nRoom1 + " whole + " + nSplit + " split pair(s)") + "\n  Library: " + libSrc + " (" + lib.length + " entries)");
@@ -800,7 +824,7 @@
         msg.push("Joined: " + joinState.count + " | Renamed: " + repState.count + (log.length ? "\n  " + log.slice(0, 15).join("\n  ") + (log.length > 15 ? "\n  ..." : "") : ""));
     }
     if (CFG.CENTER_ALL_TEXT_AT_END) {
-        msg.push("Centered (position preserved): " + centeredCount + (CFG.CENTER_ONLY_SORTED_TEXT ? " (sorted only)" : " (all text frames)"));
+        msg.push("Centered (position preserved): " + centeredCount + (CFG.CENTER_ONLY_SORTED_TEXT ? " (sorted only)" : " (all processed text frames)"));
     }
     msg.push("Time: " + ((T5 - T0) / 1000).toFixed(2) + " s   (scan " + (tScan / 1000).toFixed(2) + "  pair " + (tPair / 1000).toFixed(2) + "  move " + (tMove / 1000).toFixed(2) + "  center " + (tCenter / 1000).toFixed(2) + ")");
 
