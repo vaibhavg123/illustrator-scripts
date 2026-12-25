@@ -129,6 +129,15 @@
             <textarea id="loLibSmall" rows="7" spellcheck="false" autocomplete="off" wrap="off" title="Small library: one entry per line"
                 style="width:100%; box-sizing:border-box; margin-top:3px; padding:5px 7px; font-size:10px; line-height:1.4; font-family:Consolas, Menlo, monospace; resize:vertical; white-space:pre; overflow:auto; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;"></textarea>
 
+            <!-- Ceiling Height library -->
+            <div style="display:flex; align-items:center; justify-content:space-between; margin-top:8px;">
+                <label for="loLibCeiling" style="font-size:11px; color:#cbd5e1;">Ceiling Height library</label>
+                <span id="loLibCeilingCount" style="font-size:10px; color:#9fb0c3;">0 entries</span>
+            </div>
+            <textarea id="loLibCeiling" rows="5" spellcheck="false" autocomplete="off" wrap="off" title="Ceiling Height library: one entry per line"
+                placeholder="Ceiling height labels, one per line (Find = Replace or Find).&#10;e.g. CPT./SLOPE TO 9'-0&quot; CLG. = 9'-0&quot; CEILING"
+                style="width:100%; box-sizing:border-box; margin-top:3px; padding:5px 7px; font-size:10px; line-height:1.4; font-family:Consolas, Menlo, monospace; resize:vertical; white-space:pre; overflow:auto; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;"></textarea>
+            
             <div style="display:flex; gap:6px; margin-top:6px;">
                 <button type="button" id="loLibReset" class="tool-btn secondary" style="padding:4px 10px; font-size:10px;">Reset all to defaults</button>
             </div>
@@ -547,9 +556,18 @@
         "D.",
         "OPT. FIREPLACE = OPT. FIREPLACE"
     ];
+
+    var DEFAULT_CEILING_LIB = [
+        "CLG",
+        "ceiling height",
+        "CPT./SLOPE TO 9'-0\" CLG. = 9'-0\" CEILING",
+        "CONC./9'-0\" CLG. = 9'-0\" CEILING"
+    ];
+  
     var LIB_STORE_ROOMS = "vgTools.textLib.rooms.v1";
     var LIB_STORE_ROOMS2 = "vgTools.textLib.rooms2.v1";
     var LIB_STORE_SMALL = "vgTools.textLib.small.v1";
+    var LIB_STORE_CEILING = "vgTools.textLib.ceiling.v1";
 
     function bindTabs(container) {
         var root = container || document;
@@ -670,58 +688,69 @@
         var rooms = root.querySelector("#loLibRooms");
         var rooms2 = root.querySelector("#loLibRooms2");
         var small = root.querySelector("#loLibSmall");
+        var ceiling = root.querySelector("#loLibCeiling");
         if (!rooms || !small || rooms.dataset.libBound === "true") return;
         rooms.dataset.libBound = "true";
 
         var roomsCount = root.querySelector("#loLibRoomsCount");
         var rooms2Count = root.querySelector("#loLibRooms2Count");
         var smallCount = root.querySelector("#loLibSmallCount");
+        var ceilingCount = root.querySelector("#loLibCeilingCount");
         var resetBtn = root.querySelector("#loLibReset");
 
         function refreshCounts() {
             var a = countLibEntries(rooms.value), b = countLibEntries(small.value);
             var c = rooms2 ? countLibEntries(rooms2.value) : 0;
-            if (rooms2Count) rooms2Count.textContent = c + (c === 1 ? " entry" : " entries");
+            var d = ceiling ? countLibEntries(ceiling.value) : 0;
             if (roomsCount) roomsCount.textContent = a + (a === 1 ? " entry" : " entries");
+            if (rooms2Count) rooms2Count.textContent = c + (c === 1 ? " entry" : " entries");
             if (smallCount) smallCount.textContent = b + (b === 1 ? " entry" : " entries");
+            if (ceilingCount) ceilingCount.textContent = d + (d === 1 ? " entry" : " entries");
         }
 
         var savedRooms = storeGet(LIB_STORE_ROOMS);
-        var savedSmall = storeGet(LIB_STORE_SMALL);
         var savedRooms2 = storeGet(LIB_STORE_ROOMS2);
+        var savedSmall = storeGet(LIB_STORE_SMALL);
+        var savedCeiling = storeGet(LIB_STORE_CEILING);
         rooms.value = (savedRooms !== null && savedRooms !== undefined) ? savedRooms : DEFAULT_ROOMS_LIB.join("\n");
-        rooms2.value = (savedRooms2 !== null && savedRooms2 !== undefined) ? savedRooms2 : DEFAULT_ROOMS2_LIB.join("\n");
+        if (rooms2) rooms2.value = (savedRooms2 !== null && savedRooms2 !== undefined) ? savedRooms2 : DEFAULT_ROOMS2_LIB.join("\n");
         small.value = (savedSmall !== null && savedSmall !== undefined) ? savedSmall : DEFAULT_SMALL_LIB.join("\n");
+        if (ceiling) ceiling.value = (savedCeiling !== null && savedCeiling !== undefined) ? savedCeiling : DEFAULT_CEILING_LIB.join("\n");
         refreshCounts();
 
         rooms.addEventListener("input", function () { storeSet(LIB_STORE_ROOMS, rooms.value); refreshCounts(); });
-        rooms2.addEventListener("input", function () { storeSet(LIB_STORE_ROOMS2, rooms2.value); refreshCounts(); });
+        if (rooms2) rooms2.addEventListener("input", function () { storeSet(LIB_STORE_ROOMS2, rooms2.value); refreshCounts(); });
         small.addEventListener("input", function () { storeSet(LIB_STORE_SMALL, small.value); refreshCounts(); });
-        
+        if (ceiling) ceiling.addEventListener("input", function () { storeSet(LIB_STORE_CEILING, ceiling.value); refreshCounts(); });
+
         if (resetBtn) {
             resetBtn.addEventListener("click", function () {
                 rooms.value = DEFAULT_ROOMS_LIB.join("\n");
+                if (rooms2) rooms2.value = DEFAULT_ROOMS2_LIB.join("\n");
                 small.value = DEFAULT_SMALL_LIB.join("\n");
-                rooms2.value = DEFAULT_ROOMS2_LIB.join("\n");
+                if (ceiling) ceiling.value = DEFAULT_CEILING_LIB.join("\n");
                 storeSet(LIB_STORE_ROOMS, rooms.value);
+                if (rooms2) storeSet(LIB_STORE_ROOMS2, rooms2.value);
                 storeSet(LIB_STORE_SMALL, small.value);
-                storeSet(LIB_STORE_ROOMS2, rooms2.value);            
+                if (ceiling) storeSet(LIB_STORE_CEILING, ceiling.value);
                 refreshCounts();
                 logMsg("[Text Libraries] Reset to defaults.", "info");
             });
         }
     }
 
-    // sent to sh_text_clean.jsx as payload.libraries  (raw text, one entry per line)
+    // sent to sh_text_clean.jsx as payload.libraries (raw text, one entry per line)
     function getLibraryPayload(root) {
         var scope = root || document;
         var rooms = scope.querySelector("#loLibRooms");
-        var small = scope.querySelector("#loLibSmall");
         var rooms2 = scope.querySelector("#loLibRooms2");
+        var small = scope.querySelector("#loLibSmall");
+        var ceiling = scope.querySelector("#loLibCeiling");
         return {
             rooms: rooms ? String(rooms.value || "") : "",
             rooms2: rooms2 ? String(rooms2.value || "") : "",
-            small: small ? String(small.value || "") : ""
+            small: small ? String(small.value || "") : "",
+            ceiling: ceiling ? String(ceiling.value || "") : ""
         };
     }
 
@@ -745,7 +774,6 @@
         var i, el;
         if (saved && typeof saved === "object") {
             for (i = 0; i < GFX_MAP.length; i++) {
-                if (GFX_MAP[i][0] === "convertBroken") continue; // always start unchecked
                 el = root.querySelector("#" + GFX_MAP[i][1]);
                 if (el && typeof saved[GFX_MAP[i][0]] === "boolean") el.checked = saved[GFX_MAP[i][0]];
             }
