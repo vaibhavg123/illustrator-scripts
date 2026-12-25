@@ -1,14 +1,24 @@
 #target illustrator
 // merge_sh_text_clean.jsx
-    
 (function () {
-    if (!app.documents.length) return '{"ok":false,"error":"Open a document first."}';
+    var STEP = "loading";
+    function json(ok, text) {
+        var e = String(text).replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/[\r\n]+/g, " ");
+        return '{"ok":' + ok + ',"message":"' + e + '","error":"' + (ok ? "" : e) + '","log":["' + e + '"]}';
+    }
+    function fail(text) {
+        if (typeof alert === "function") alert(text);
+        return json(false, text);
+    }
+    function main() {
+    if (!app.documents.length) return fail("Open a document first.");
     var doc = app.activeDocument, T0 = new Date().getTime();
 
     function secs() { return ((new Date().getTime() - T0) / 1000).toFixed(1) + "s"; }
     function result(text) {
         var e = String(text).replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/[\r\n]+/g, " ");
         $.writeln(text);
+        if (typeof alert === "function") alert(text);
         return '{"ok":true,"message":"' + e + '","log":["' + e + '"]}';
     }
     var layerState = [];
@@ -42,7 +52,7 @@
         return null;
     }
     var PAY = readPayload();
-    if (!PAY || !PAY.libraries) return '{"ok":false,"error":"No libraries received - run this from the panel."}';
+    if (!PAY || !PAY.libraries) return fail("No libraries received - run this from the panel.");
 
     var NAME = { small: "Small", rooms: "Room Names", rooms2: "Room Names 2", ceiling: "Ceiling Height", dimensions: "Dimensions" };
     for (var key in NAME) if (PAY.standards && PAY.standards[key] && PAY.standards[key].layerName) NAME[key] = PAY.standards[key].layerName;
@@ -169,7 +179,6 @@
         });
     }
     var joined = 0, renamed = 0, failed = 0;
-    toggleOutline();
     try {
         unlockLayers(doc.layers);
         var wanted = {}, all = allText(), i;
@@ -207,7 +216,9 @@
         }
     } finally {
         restoreLayers();
-        toggleOutline();
     }
     return result("Joined " + joined + ", renamed " + renamed + ", failed " + failed + " in " + secs());
+    }
+    try { return main(); }
+    catch (err) { return fail("Script error at step '" + STEP + "', line " + err.line + ": " + err.message); }
 })();
