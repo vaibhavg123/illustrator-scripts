@@ -1,5 +1,5 @@
 #target illustrator
-// sh_text_clean.jsx
+// sh_text_step1.jsx
 (function () {
     var STEP = "loading";
     function json(ok, text) {
@@ -180,13 +180,14 @@
         }
         return null;
     }
-    var clipById = {};
+    var clipById = {}, clipList = [];
     function cropped(tf) {   // true if moving it out of its clip group would reveal hidden text
         var p = tf.parent, b = null;
         while (p && p.typename === "GroupItem") {
-            var key = "g" + p.uuid, info = p.uuid ? clipById[key] : null;
+            var key = p.uuid ? "g" + p.uuid : null, info = key ? clipById[key] : null;
+            for (var k = 0; !key && !info && k < clipList.length; k++) if (clipList[k].g === p) info = clipList[k];
             if (!info) {
-                info = { on: p.clipped, bd: null };
+                info = { g: p, on: p.clipped, bd: null };
                 if (info.on) {
                     for (var j = 0; j < p.pathItems.length && !info.bd; j++) if (p.pathItems[j].clipping) info.bd = p.pathItems[j].geometricBounds;
                     for (j = 0; j < p.compoundPathItems.length && !info.bd; j++) {
@@ -194,7 +195,7 @@
                         if (c.pathItems.length && c.pathItems[0].clipping) info.bd = c.geometricBounds;
                     }
                 }
-                if (p.uuid) clipById[key] = info;
+                if (key) clipById[key] = info; else clipList.push(info);
             }
             if (info.on) {
                 var cb = info.bd;
@@ -207,7 +208,7 @@
         return false;
     }
 
-    var stats = { bulk: 0, single: 0, failed: 0, cropped: 0 };
+    var stats = { single: 0, failed: 0, cropped: 0 };
     function moveOne(tf, layer) {
         try {
             var lk = tf.locked;
@@ -217,52 +218,24 @@
             stats.single++;
         } catch (e) { stats.failed++; }
     }
-    // One copy + paste for the whole list. Originals are cleared only after the paste is verified.
-    function bulkMove(list, layer) {
-        var before = doc.textFrames.length, pasted = null, i;
-        try {
-            doc.selection = null;
-            doc.selection = list;
-            if (!doc.selection || doc.selection.length !== list.length) return false;
-            app.copy();
-            doc.selection = null;
-            doc.activeLayer = layer;
-            app.executeMenuCommand("pasteInPlace");
-            pasted = doc.selection;
-            var ok = doc.textFrames.length === before + list.length && pasted && pasted.length;
-            for (i = 0; ok && i < pasted.length; i++) if (pasted[i].layer.name !== layer.name) ok = false;
-            if (!ok) {   // e.g. "Paste Remembers Layers" is on: discard the copies
-                if (doc.textFrames.length > before) app.executeMenuCommand("clear");
-                return false;
-            }
-        } catch (e) { return false; }
-        // text-only groups paste as groups: lift the text out
-        var groups = [];
-        for (i = 0; i < pasted.length; i++) if (pasted[i].typename === "GroupItem") groups.push(pasted[i]);
-        for (i = 0; i < groups.length; i++) {
-            var g = groups[i];
-            while (g.textFrames.length) g.textFrames[0].move(layer, ElementPlacement.PLACEATEND);
-        }
-        doc.selection = null;
-        doc.selection = list;
-        app.executeMenuCommand("clear");
-        if (doc.textFrames.length > before) for (i = 0; i < list.length; i++) { try { list[i].remove(); } catch (e2) {} }
-        stats.bulk += list.length;
-        return true;
+    var logFile = new File(Folder.desktop + "/vg_text_log.txt");
+    logFile.open("w"); logFile.close();
+    function mark(text) {   // saved at once, so it survives a freeze
+        logFile.open("a"); logFile.writeln(secs() + "  " + text); logFile.close();
     }
 
     function add(moves, target, tf) { (moves[target] = moves[target] || []).push(tf); }
 
     STEP = "starting";
     var oldActive = doc.activeLayer;
-    toggleOutline();
     try {
         STEP = "unlocking layers";
         unlockLayers(doc.layers);
-        STEP = "reading text";
+        STEP = "reading text"; mark("reading text");
         var all = allText(), frames = [], i;
         for (i = 0; i < all.length; i++) if (!skip[all[i].layer.name]) frames.push(all[i]);
         STEP = "matching " + frames.length + " texts";
+        mark("matching " + frames.length + " texts");
         var found = classify(frames), moves = {};
         for (i = 0; i < found.singles.length; i++) add(moves, found.singles[i].target, found.singles[i].tf);
         for (i = 0; i < found.pairs.length; i++) { add(moves, found.pairs[i].target, found.pairs[i].a.tf); add(moves, found.pairs[i].target, found.pairs[i].b.tf); }
@@ -272,23 +245,23 @@
             STEP = "moving to " + NAME[target];
             var name = NAME[target], layer = findLayer(doc.layers, name);
             if (!layer) { layer = doc.layers.add(); layer.name = name; }
-            var bulk = [], list = moves[target];
+            var list = moves[target];
+            mark("moving " + list.length + " to " + name);
             for (i = 0; i < list.length; i++) {
+                if (i && i % 100 === 0) mark("  moved " + i);
                 var tf = list[i];
                 if (tf.parent === layer) continue;
                 if (cropped(tf)) { stats.cropped++; continue; }
-                if (tf.editable && !tf.hidden) bulk.push(tf); else moveOne(tf, layer);
+                moveOne(tf, layer);
             }
-            if (bulk.length && !bulkMove(bulk, layer)) for (i = 0; i < bulk.length; i++) moveOne(bulk[i], layer);
             report += " | " + name + ": " + list.length;
         }
     } finally {
-        doc.selection = null;
         try { doc.activeLayer = oldActive; } catch (e) {}
         restoreLayers();
-        toggleOutline();
     }
-    return result("Sorted" + report + " | bulk " + stats.bulk + ", one-by-one " + stats.single + ", failed " + stats.failed +
+    mark("done");
+    return result("Sorted" + report + " | moved " + stats.single + ", failed " + stats.failed +
         ", cropped " + stats.cropped + " | matching " + matchedAt + ", total " + secs());
     }
     try { return main(); }
