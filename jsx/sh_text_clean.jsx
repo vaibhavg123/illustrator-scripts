@@ -35,19 +35,18 @@
         MAX_TEXT_LEN: 80,               // longer texts are never labels: skipped before any matching
         PAIR_MAX_GAP_FACTOR: 2.0,       // split labels: max gap = factor x frame size
         PAIR_MAX_DIST_PT: 120,          // max center-to-center distance (in points) for split room/small pairs (0/null = no cap)
-        CEILING_PAIR_MAX_DIST_PT: 120,  // max center-to-center distance (in points) for ceiling height + CEILING pairs (0/null = no cap)
+        CEILING_PAIR_MAX_DIST_PT: 120,  // same, for ceiling height + CEILING pairs (0/null = no cap)
         ALLOW_VERTICAL_PAIR: true,      // also pair rotated/vertical or side-by-side split label frames
         JOIN_CEILING_PAIRS: true,       // true = join nearby height + CEILING into one frame on ONE line
-        REMOVE_MERGED_CEILING_SECOND_FRAME: true, // true = remove second frame after joining ceiling pair (false = clear text)
-        REPLACE_CLG: true,              // true = rename the abbreviation CLG / CLG. to CEILING in ceiling labels (20' CLG. -> 20' CEILING)
+        REMOVE_MERGED_CEILING_SECOND_FRAME: true, // true = remove second frame after joining (false = clear text)
+        REPLACE_CLG: true,              // true = rename CLG / CLG. to CEILING in ceiling labels
         JOIN_SPLIT_PAIRS: true,         // true = join nearby split room/small pair into A1.tf
-        KEEP_TWO_LINE_BREAK: true,      // true = join split room/small pair with Illustrator line break "\r" to keep 2 lines
-        REMOVE_MERGED_SECOND_FRAME: true, // true = remove B1.tf after joining into A1.tf (false = clear B1.tf text)
+        KEEP_TWO_LINE_BREAK: true,      // true = join split pair with line break "\r" to keep 2 lines
+        REMOVE_MERGED_SECOND_FRAME: true, // true = remove B1.tf after joining (false = clear B1.tf text)
         CENTER_ALL_TEXT_AT_END: true,   // true = center-justify text frames without moving position
         CENTER_ONLY_SORTED_TEXT: false, // false = all processed text frames; true = only frames sorted in this run
 
-        // whole-frame ceiling labels; trailing period and the CLG abbreviation are accepted:
-        //   12' CEILING   20' CEILING.   20' CLG.   20' CLG   10'-6" CEILING   12 FT CLG.
+        // whole-frame ceiling labels; trailing period and the CLG abbreviation are accepted
         CEILING_PATTERNS: [ /^\d+(\.\d+)?\s*'\s*(-?\s*\d+\s*"?)?\s*(CEILING|CLG)\.?$/i, /^\d+(\.\d+)?\s*FT\.?\s*(CEILING|CLG)\.?$/i ],
         CEILING_HEIGHT: /^\d+(\.\d+)?\s*'$/,
         CEILING_WORD: /^(CEILING|CLG)\.?$/i,
@@ -103,13 +102,25 @@
             } catch (eUpd) {}
         }
 
+        // step text only, used inside the long move / center loops
+        function note(label, i, total) {
+            if (!win) return;
+            var now = new Date().getTime();
+            if ((now - lastTick) < 500) return;
+            lastTick = now;
+            try {
+                lblStep.text = label + " " + (i + 1) + " / " + total + "...";
+                win.update();
+            } catch (eNote) {}
+        }
+
         function close() {
             if (!win) return;
             try { win.close(); } catch (eCls) {}
             win = null;
         }
 
-        return { init: init, update: update, close: close };
+        return { init: init, update: update, note: note, close: close };
     })();
 
     // ======================= helpers =======================
@@ -200,28 +211,42 @@
         }
     }
 
-    var CLIPCACHE = [];
-    function clipBounds(g) {
-        var i, j, c, bd = null;
-        for (i = 0; i < CLIPCACHE.length; i++) if (CLIPCACHE[i][0] === g) return CLIPCACHE[i][1];
+    // ---- clip groups: looked up by uuid instead of searching a growing list
+    var CLIP_BY_ID = {};
+    var CLIP_LIST = [];   // fallback for versions without uuid
+    function readGroupClip(g) {
+        var info = { g: g, clipped: false, bd: null }, j, c;
         try {
+            info.clipped = g.clipped;
+            if (!info.clipped) return info;
             var pis = g.pathItems, pLen = pis.length;
-            for (j = 0; j < pLen; j++) { c = pis[j]; if (c.clipping) { bd = c.geometricBounds; break; } }
-            if (!bd) {
+            for (j = 0; j < pLen; j++) { c = pis[j]; if (c.clipping) { info.bd = c.geometricBounds; break; } }
+            if (!info.bd) {
                 var cpis = g.compoundPathItems, cLen = cpis.length;
-                for (j = 0; j < cLen; j++) { c = cpis[j]; if (c.pathItems.length && c.pathItems[0].clipping) { bd = c.geometricBounds; break; } }
+                for (j = 0; j < cLen; j++) { c = cpis[j]; if (c.pathItems.length && c.pathItems[0].clipping) { info.bd = c.geometricBounds; break; } }
             }
         } catch (e) {}
-        CLIPCACHE.push([g, bd]);
-        return bd;
+        return info;
+    }
+    function groupClip(g) {
+        var id = null, i;
+        try { id = g.uuid; } catch (e) {}
+        if (id) {
+            var key = "g" + id;
+            return CLIP_BY_ID[key] || (CLIP_BY_ID[key] = readGroupClip(g));
+        }
+        for (i = 0; i < CLIP_LIST.length; i++) if (CLIP_LIST[i].g === g) return CLIP_LIST[i];
+        var info = readGroupClip(g);
+        CLIP_LIST.push(info);
+        return info;
     }
     function clipSafe(it) {
         var p = it.parent;
-        if (!p || p.typename !== "GroupItem") return true; // fast path: direct layer child
-        var b = null, cb;
+        var b = null, info, cb;
         while (p && p.typename === "GroupItem") {
-            if (p.clipped) {
-                cb = clipBounds(p);
+            info = groupClip(p);
+            if (info.clipped) {
+                cb = info.bd;
                 if (!cb) return false;
                 if (!b) b = it.geometricBounds;
                 if (b[0] < cb[0] - 0.5 || b[2] > cb[2] + 0.5 || b[1] > cb[1] + 0.5 || b[3] < cb[3] - 0.5) return false;
@@ -230,11 +255,13 @@
         }
         return true;
     }
+
     function moveBatch(arr, layerName, acc) {
         if (!arr.length) return;
         if (CFG.DRY_RUN) { acc.ok += arr.length; return; }
         var layer = getLayer(layerName), i, tf, len = arr.length;
         for (i = 0; i < len; i++) {
+            if ((i & 15) === 0) PROG.note("Moving to " + layerName, i, len);
             tf = arr[i];
             try {
                 if (!tf || !tf.parent) continue;
@@ -306,6 +333,7 @@
             return count;
         }
         for (i = 0; i < len; i++) {
+            if ((i & 15) === 0) PROG.note("Centering text", i, len);
             tf = targets[i];
             try {
                 if (!tf || tf.typename !== "TextFrame" || !tf.parent) continue;
@@ -479,8 +507,11 @@
         }
         return out;
     }
+    // bounds are read once per frame even when it is a candidate for several libraries
+    var lastBoxTf = null, lastBounds = null;
     function boxOf(tf, s, u) {
-        var b = tf.geometricBounds;
+        if (tf !== lastBoxTf) { lastBounds = tf.geometricBounds; lastBoxTf = tf; }
+        var b = lastBounds;
         return { tf: tf, s: s, u: u, l: b[0], t: b[1], r: b[2], b: b[3], used: false };
     }
     function resolveSplitBuckets(buckets, entries, targetHits, repCounter, joinCounter, tagSuffix, maxDistPt) {
@@ -570,7 +601,7 @@
     var totalScanned = 0, centeredCount = 0;
     var nCeil1 = 0, nCeilLib = 0, nCeilSplit = 0, nRoom1 = 0, nRoom2 = 0, nSplit2 = 0, nDim = 0, nSmall1 = 0, nSplit = 0, nSmallSplit = 0, nPairs = 0;
     var totalWords = 0, unpairedHeights = 0;
-    var tScan = 0, tPair = 0, tMove = 0, tCenter = 0;
+    var tCollect = 0, tScan = 0, tPair = 0, tMove = 0, tCenter = 0;
 
     PROG.init(totalLayers);
 
@@ -594,6 +625,8 @@
                 restoreLayerTree(layerState);
                 continue;
             }
+            var tA2 = new Date().getTime();
+            tCollect += (tA2 - tA);
 
             var ceilHits = [], roomHits = [], roomHits2 = [], dimHits = [], smallHits = [];
             var words = [], heights = [], buckets = {}, buckets2 = {}, smallBuckets = {}, ceilBuckets = {};
@@ -712,7 +745,7 @@
                 } catch (eFrame) {}
             }
             var tB = new Date().getTime();
-            tScan += (tB - tA);
+            tScan += (tB - tA2);
 
             // ---- ceiling pairs (within this layer)
             PROG.update(lIdx + 1, totalLayers, curLayerName, "Pairing split labels...", totalScanned, rC.ok + rR.ok + rR2.ok + rD.ok + rS.ok, false);
@@ -826,7 +859,7 @@
     if (CFG.CENTER_ALL_TEXT_AT_END) {
         msg.push("Centered (position preserved): " + centeredCount + (CFG.CENTER_ONLY_SORTED_TEXT ? " (sorted only)" : " (all processed text frames)"));
     }
-    msg.push("Time: " + ((T5 - T0) / 1000).toFixed(2) + " s   (scan " + (tScan / 1000).toFixed(2) + "  pair " + (tPair / 1000).toFixed(2) + "  move " + (tMove / 1000).toFixed(2) + "  center " + (tCenter / 1000).toFixed(2) + ")");
+    msg.push("Time: " + ((T5 - T0) / 1000).toFixed(2) + " s   (collect " + (tCollect / 1000).toFixed(2) + "  scan " + (tScan / 1000).toFixed(2) + "  pair " + (tPair / 1000).toFixed(2) + "  move " + (tMove / 1000).toFixed(2) + "  center " + (tCenter / 1000).toFixed(2) + ")");
 
     var fullReport = msg.join("\n");
     $.writeln(fullReport);
