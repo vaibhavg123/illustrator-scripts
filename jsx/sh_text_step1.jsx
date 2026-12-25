@@ -28,13 +28,29 @@
         if (!app.documents.length) return fail("Open a document first.");
         var doc = app.activeDocument, T0 = new Date().getTime();
 
-        function secs() { return ((new Date().getTime() - T0) / 1000).toFixed(1) + "s"; }
+        function nowMs() { return new Date().getTime(); }
+        function secs() { return ((nowMs() - T0) / 1000).toFixed(1) + "s"; }
 
         function result(text) {
             var q = escapeJsonString(text);
             $.writeln(text);
             if (typeof alert === "function") alert(text);
             return '{"ok":true,"message":' + q + ',"log":[' + q + ']}';
+        }
+
+        var logFile = new File(Folder.desktop + "/vg_text_log.txt");
+        logFile.open("w"); logFile.close();
+        function mark(text) {
+            logFile.open("a"); logFile.writeln(secs() + "  " + text); logFile.close();
+        }
+
+        var stageMs = {};
+        function startStage() { return nowMs(); }
+        function endStage(name, startTime, extra) {
+            var elapsed = nowMs() - startTime;
+            stageMs[name] = (stageMs[name] || 0) + elapsed;
+            mark("[ms] " + name + ": " + elapsed + " ms" + (extra ? " (" + extra + ")" : ""));
+            return elapsed;
         }
 
         var layerState = [];
@@ -79,6 +95,7 @@
             return null;
         }
 
+        var tParse = startStage();
         var PAY = readPayload();
         if (!PAY || !PAY.libraries) return fail("No libraries received - run this from the panel.");
 
@@ -127,6 +144,7 @@
         var ORDER = ["small", "rooms", "rooms2", "ceiling"];
         var LIB = {};
         for (var o = 0; o < ORDER.length; o++) LIB[ORDER[o]] = parseLib(PAY.libraries[ORDER[o]]);
+        endStage("parseLibraries", tParse);
 
         var CEIL = [
             /^\d+(\.\d+)?\s*'\s*(-?\s*\d+\s*"?)?\s*(CEILING|CLG)\.?$/i,
@@ -188,6 +206,7 @@
 
         function classify(frames) {
             var singles = [], pairs = [], words = [], heights = [], buckets = {}, i, j, q;
+            var tScan = startStage();
             for (i = 0; i < frames.length; i++) {
                 try {
                     var tf = frames[i], raw = tf.contents;
@@ -206,7 +225,6 @@
                         singles.push({ tf: tf, target: target, raw: raw, s: s, rep: hit ? hit.rep : "" });
                         continue;
                     }
-                    // Only read geometricBounds for frames that may participate in pairs
                     if (WORD.test(s)) { words.push(box(tf, s)); continue; }
                     if (HEIGHT.test(s)) { heights.push(box(tf, s)); continue; }
                     if (any(DIMS, s)) {
@@ -226,6 +244,9 @@
                     }
                 } catch (err) {}
             }
+            endStage("classifyScan", tScan, "frames=" + frames.length + ", words=" + words.length + ", heights=" + heights.length);
+
+            var tPair = startStage();
             var hp = pairUp(heights, words);
             for (i = 0; i < hp.length; i++) pairs.push({ a: hp[i][0], b: hp[i][1], target: "ceiling", e: null });
             for (i = 0; i < words.length; i++) {
@@ -233,14 +254,17 @@
                     singles.push({ tf: words[i].tf, target: "ceiling", raw: words[i].s, s: words[i].s, rep: "" });
                 }
             }
+            var bucketCount = 0;
             for (var key2 in buckets) {
                 if (!buckets.hasOwnProperty(key2)) continue;
+                bucketCount++;
                 var B = buckets[key2], A = [], C = [];
                 for (i = 0; i < B.A.length; i++) if (!B.A[i].used) A.push(B.A[i]);
                 for (i = 0; i < B.B.length; i++) if (!B.B[i].used) C.push(B.B[i]);
                 var rp = pairUp(A, C);
                 for (i = 0; i < rp.length; i++) pairs.push({ a: rp[i][0], b: rp[i][1], target: B.target, e: B.e, cut: B.cut });
             }
+            endStage("pairUp", tPair, "ceilPairs=" + hp.length + ", partBuckets=" + bucketCount + ", totalPairs=" + pairs.length);
             return { singles: singles, pairs: pairs };
         }
 
@@ -314,12 +338,6 @@
             }
         }
 
-        var logFile = new File(Folder.desktop + "/vg_text_log.txt");
-        logFile.open("w"); logFile.close();
-        function mark(text) {
-            logFile.open("a"); logFile.writeln(secs() + "  " + text); logFile.close();
-        }
-
         function add(moves, target, tf) {
             if (!target || !tf) return;
             (moves[target] = moves[target] || []).push(tf);
@@ -329,28 +347,39 @@
         var oldActive = doc.activeLayer;
         try {
             STEP = "unlocking layers";
+            var tUnlock = startStage();
             unlockLayers(doc.layers);
+            endStage("unlockLayers", tUnlock);
+
             STEP = "reading text"; mark("reading text");
+            var tRead = startStage();
             var c = doc.textFrames, frames = [], i;
             for (i = 0; i < c.length; i++) {
                 try {
                     if (!skip[c[i].layer.name]) frames.push(c[i]);
                 } catch (ignore) {}
             }
+            endStage("readAndFilterFrames", tRead, "total=" + c.length + ", active=" + frames.length);
+
             STEP = "matching " + frames.length + " texts";
             mark("matching " + frames.length + " texts");
+            var tMatch = startStage();
             var found = classify(frames), moves = {};
             for (i = 0; i < found.singles.length; i++) add(moves, found.singles[i].target, found.singles[i].tf);
             for (i = 0; i < found.pairs.length; i++) {
                 add(moves, found.pairs[i].target, found.pairs[i].a.tf);
                 add(moves, found.pairs[i].target, found.pairs[i].b.tf);
             }
+            endStage("classifyTotal", tMatch, "singles=" + found.singles.length + ", pairs=" + found.pairs.length);
+
             var matchedAt = secs(), report = "";
 
             for (var target in moves) {
                 if (!moves.hasOwnProperty(target)) continue;
                 STEP = "moving to " + (NAME[target] || target);
-                var name = NAME[target] || target, layer = findLayer(doc.layers, name);
+                var name = NAME[target] || target;
+                var tMoveStage = startStage();
+                var layer = findLayer(doc.layers, name);
                 if (!layer) { layer = doc.layers.add(); layer.name = name; }
                 var list = moves[target];
                 mark("moving " + list.length + " to " + name);
@@ -361,20 +390,30 @@
                     if (cropped(tf)) { stats.cropped++; continue; }
                     moveOne(tf, layer);
                 }
+                endStage("moveTo:" + name, tMoveStage, "count=" + list.length);
                 report += " | " + name + ": " + list.length;
             }
         } finally {
+            var tRestore = startStage();
             try { doc.activeLayer = oldActive; } catch (e) {}
             restoreLayers();
+            endStage("restoreLayers", tRestore);
         }
-        mark("done");
+
+        var summaryParts = [], sKey;
+        for (sKey in stageMs) {
+            if (stageMs.hasOwnProperty(sKey)) summaryParts.push(sKey + "=" + stageMs[sKey] + "ms");
+        }
+        var msSummary = summaryParts.join(", ");
+        mark("done | " + msSummary);
         return result(
             "Sorted" + report +
             " | moved " + stats.single +
             ", failed " + stats.failed +
             ", cropped " + stats.cropped +
             " | matching " + matchedAt +
-            ", total " + secs()
+            ", total " + secs() +
+            " | " + msSummary
         );
     }
 
