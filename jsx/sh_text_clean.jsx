@@ -1,6 +1,7 @@
 #target illustrator
 // sh_text_clean.jsx - sorts Ceiling Height / Room Names / Dimensions / Small text.
-// Room Names, Secondary Room Names and Small libraries are NOT stored here: they are read from the panel payload.
+// Room Names, Secondary Room Names, Small, and Ceiling Height libraries are NOT stored here:
+// they are read from the panel payload.
 
 (function () {
     if (app.documents.length === 0) {
@@ -55,8 +56,6 @@
             /^\d+(\.\d+)?\s*(m|mm|cm)?\s*[X\u00D7]\s*\d+(\.\d+)?\s*(m|mm|cm)$/i
         ]
     };
-
-    // ======================= helpers    };
 
     // ======================= helpers =======================
     function norm(s) {
@@ -225,7 +224,7 @@
     }
 
     // ======================= libraries: ONLY from the panel payload =======================
-    // The panel (layer_organizer.html) sends { libraries: { rooms: "<text>", small: "<text>" } }.
+    // The panel (layer_organizer.html) sends { libraries: { rooms, rooms2, small, ceiling } }.
     // One entry per line:   Find = Replace   (rename + sort)    or    Find   (sort only).   '#' = comment.
     function readPayload() {
         var g = $.global, cand = [g.VG_PAYLOAD, g.panelPayload, g.vgPayload, g.scriptPayload], i, p;
@@ -279,7 +278,7 @@
         if (nm(st.small)) CFG.LAYER_SMALL = nm(st.small);
     })();
     var LIBS = (PAYLOAD && PAYLOAD.libraries) ? PAYLOAD.libraries : null;
-    var libWarn = LIBS ? "" : "No libraries received from the panel - Room Names and Small matching skipped (press Clean Texts in the panel).";
+    var libWarn = LIBS ? "" : "No libraries received from the panel - Room Names, Small, and Ceiling library matching skipped (press Clean Texts in the panel).";
 
     var lib = [], libSrc = "(rooms off)", map = {}, partMap = {};
     if (CFG.DO_ROOMS) {
@@ -301,6 +300,13 @@
         smallSrc = LIBS ? "panel: Small box" : "(none from panel)";
         for (var sIdx = 0; sIdx < smallLib.length; sIdx++) smallMap[smallLib[sIdx].find] = smallLib[sIdx];
         smallPartMap = buildPartMap(smallLib);
+    }
+    var ceilLib = [], ceilSrc = "(ceiling off)", ceilMap = {}, ceilPartMap = {};
+    if (CFG.DO_CEILING) {
+        ceilLib = LIBS ? parseLib(libLines(LIBS.ceiling)) : [];
+        ceilSrc = LIBS ? "panel: Ceiling Height box" : "(none from panel)";
+        for (var cIdx = 0; cIdx < ceilLib.length; cIdx++) ceilMap[ceilLib[cIdx].find] = ceilLib[cIdx];
+        ceilPartMap = buildPartMap(ceilLib);
     }
 
     // ======================= split-label pairing (spatial grid) =======================
@@ -434,9 +440,9 @@
     openLayers(doc.layers);
     var frames = doc.textFrames, n = frames.length, i;
     var ceilHits = [], roomHits = [], roomHits2 = [], dimHits = [], smallHits = [];
-    var words = [], heights = [], buckets = {}, buckets2 = {}, smallBuckets = {};
+    var words = [], heights = [], buckets = {}, buckets2 = {}, smallBuckets = {}, ceilBuckets = {};
     var repState = { count: 0 }, joinState = { count: 0 }, log = [];
-    var nCeil1 = 0, nRoom1 = 0, nRoom2 = 0, nSplit2 = 0, nDim = 0, nSmall1 = 0, nSplit = 0, nSmallSplit = 0, nPairs = 0;
+    var nCeil1 = 0, nCeilLib = 0, nCeilSplit = 0, nRoom1 = 0, nRoom2 = 0, nSplit2 = 0, nDim = 0, nSmall1 = 0, nSplit = 0, nSmallSplit = 0, nPairs = 0;
 
     for (i = 0; i < n; i++) {
         var tf = frames[i];
@@ -446,7 +452,7 @@
             var raw = s;
             s = norm(s);
             if (s === "") continue;
-            var u = s.toUpperCase(), e1, e2, es;
+            var u = s.toUpperCase(), e1, e2, es, ec;
 
             if (CFG.DO_SMALL && (es = smallMap[u])) {
                 smallHits.push(tf);
@@ -482,6 +488,19 @@
                 continue;
             }
             if (CFG.DO_CEILING) {
+                if ((ec = ceilMap[u])) {
+                    ceilHits.push(tf);
+                    nCeilLib++;
+                    if (ec.rep && !CFG.DRY_RUN) {
+                        var nsc = styled(s, ec.rep);
+                        tf.contents = nsc;
+                        repState.count++;
+                        log.push(s + " -> " + nsc + " [Ceiling]");
+                    } else {
+                        renameCeilingFrame(tf, raw);
+                    }
+                    continue;
+                }
                 if (anyMatch(CFG.CEILING_PATTERNS, s)) {
                     ceilHits.push(tf);
                     nCeil1++;
@@ -521,6 +540,16 @@
                     bk = pe.ei + ":" + pe.cut;
                     if (!buckets[bk]) buckets[bk] = { ei: pe.ei, cut: pe.cut, A: [], B: [] };
                     buckets[bk][pe.role].push(bx);
+                }
+            }
+            var cpl = CFG.DO_CEILING ? ceilPartMap[u] : null;
+            if (cpl) {
+                var cbx = boxOf(tf, s, u), cq, cpe, cbk;
+                for (cq = 0; cq < cpl.length; cq++) {
+                    cpe = cpl[cq];
+                    cbk = cpe.ei + ":" + cpe.cut;
+                    if (!ceilBuckets[cbk]) ceilBuckets[cbk] = { ei: cpe.ei, cut: cpe.cut, A: [], B: [] };
+                    ceilBuckets[cbk][cpe.role].push(cbx);
                 }
             }
         } catch (eFrame) {}
@@ -572,10 +601,11 @@
         }
     }
 
-    // ---- small & rooms split pairs
+    // ---- small, rooms & ceiling library split pairs
     nSmallSplit = resolveSplitBuckets(smallBuckets, smallLib, smallHits, repState, joinState, " [Small]", CFG.PAIR_MAX_DIST_PT);
     nSplit = resolveSplitBuckets(buckets, lib, roomHits, repState, joinState, "", CFG.PAIR_MAX_DIST_PT);
     nSplit2 = resolveSplitBuckets(buckets2, lib2, roomHits2, repState, joinState, " [Room Names 2]", CFG.PAIR_MAX_DIST_PT);
+    nCeilSplit = resolveSplitBuckets(ceilBuckets, ceilLib, ceilHits, repState, joinState, " [Ceiling]", CFG.PAIR_MAX_DIST_PT);
     var T3 = new Date().getTime();
 
     // ---- move everything, one batch per layer
@@ -618,7 +648,7 @@
     var msg = [];
     msg.push((CFG.DRY_RUN ? "DRY RUN - nothing changed\n" : "") + "Text frames scanned: " + n);
     if (libWarn) msg.push("WARNING: " + libWarn);
-    if (CFG.DO_CEILING) msg.push(line("Ceiling height", rC, CFG.LAYER_CEILING, nCeil1 + " whole, " + nPairs + " joined 1-line pair(s), " + (words.length - nPairs) + " lone CEILING word(s), " + unpairedHeights + " unpaired height(s)"));
+    if (CFG.DO_CEILING) msg.push(line("Ceiling height", rC, CFG.LAYER_CEILING, nCeil1 + " pattern, " + nCeilLib + " lib, " + nCeilSplit + " lib split, " + nPairs + " joined 1-line pair(s), " + (words.length - nPairs) + " lone CEILING word(s), " + unpairedHeights + " unpaired height(s)") + "\n  Ceiling lib: " + ceilSrc + " (" + ceilLib.length + " entries)");
     if (CFG.DO_ROOMS) msg.push(line("Room names", rR, CFG.LAYER_ROOMS, nRoom1 + " whole + " + nSplit + " split pair(s)") + "\n  Library: " + libSrc + " (" + lib.length + " entries)");
     if (CFG.DO_ROOMS2) msg.push(line("Secondary room names", rR2, CFG.LAYER_ROOMS2, nRoom2 + " whole + " + nSplit2 + " split pair(s)") + "\n  Library: " + rooms2Src + " (" + lib2.length + " entries)");
     if (CFG.DO_DIMS) msg.push(line("Dimensions", rD, CFG.LAYER_DIMS));
