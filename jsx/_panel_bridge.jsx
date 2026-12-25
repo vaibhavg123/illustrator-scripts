@@ -1,5 +1,5 @@
 #target illustrator
-/*
+  /*
   jsx/_panel_bridge.jsx
   Shared helpers for Layer Organizer scripts:
   - readPayload(): reads payload passed from HTML
