@@ -208,15 +208,21 @@
             var singles = [], pairs = [], words = [], heights = [], buckets = {}, i, j, q;
             var tScan = startStage();
             for (i = 0; i < frames.length; i++) {
+                if (i && i % 100 === 0) {
+                    mark("  classifyScan progress: " + i + "/" + frames.length + " (" + (nowMs() - tScan) + " ms so far)");
+                }
                 try {
                     var tf = frames[i], raw = tf.contents;
                     if (!raw || raw.length > 80) continue;
-                    var s = norm(raw), u = "$" + s.toUpperCase(), target = null, hit = null;
+                    var s = norm(raw);
                     if (!s) continue;
+                    var u = "$" + s.toUpperCase(), target = null, hit = null;
                     for (j = 0; j < ORDER.length; j++) {
-                        if (LIB[ORDER[j]].whole.hasOwnProperty(u)) {
-                            target = ORDER[j];
-                            hit = LIB[target].whole[u];
+                        var ord = ORDER[j];
+                        var wEntry = LIB[ord].whole[u];
+                        if (wEntry && typeof wEntry === "object") {
+                            target = ord;
+                            hit = wEntry;
                             break;
                         }
                     }
@@ -233,12 +239,13 @@
                     }
                     var bx = null;
                     for (j = 0; j < ORDER.length; j++) {
-                        if (!LIB[ORDER[j]].part.hasOwnProperty(u)) continue;
-                        var list = LIB[ORDER[j]].part[u];
+                        var ordPart = ORDER[j];
+                        var list = LIB[ordPart].part[u];
+                        if (!list || !list.length) continue;
                         bx = bx || box(tf, s);
                         for (q = 0; q < list.length; q++) {
-                            var p = list[q], k = ORDER[j] + ":" + p.key;
-                            var bk = buckets[k] || (buckets[k] = { target: ORDER[j], e: p.e, cut: p.cut, A: [], B: [] });
+                            var p = list[q], k = ordPart + ":" + p.key;
+                            var bk = buckets[k] || (buckets[k] = { target: ordPart, e: p.e, cut: p.cut, A: [], B: [] });
                             bk[p.role].push(bx);
                         }
                     }
