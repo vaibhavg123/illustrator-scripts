@@ -1,7 +1,7 @@
 #target illustrator
 // sh_combine_and_center.jsx - combines 2, 3, 4+ line split text frames
-// ONLY on the "Room Names" layer and ONLY as per the panel's Room Names library,
-// then center-aligns text frames on that layer without moving their position.
+// ONLY on the Room Names layer, strictly matching the panel's Room Names library,
+// and center-aligns text frames without shifting their position.
 
 (function () {
     if (app.documents.length === 0) {
@@ -17,39 +17,42 @@
         (typeof $.global !== "undefined" && $.global.VGTools);
 
     var CFG = {
-        LAYER_ROOMS: "Room Names",        // overridden by panel payload standards.rooms.layerName if set
+        LAYER_ROOMS: "Room Names",        // matched case-insensitively; overridden by panel standards.rooms.layerName if set
         DRY_RUN: false,                   // true = only count, change nothing
         SILENT: !!hasPanelBridge,         // true = no final alert when run from panel
         SHOW_PROGRESS: true,              // true = show live ScriptUI progress palette
-        KEEP_CASE: true,                  // follows the case style of the original
+        KEEP_CASE: true,                  // BED 4 -> BEDROOM 4 (follows the case style of the original)
         MAX_TEXT_LEN: 80,                 // longer texts are skipped before matching
         PAIR_MAX_GAP_FACTOR: 2.0,         // split labels: max gap = factor x frame size
         PAIR_MAX_DIST_PT: 120,            // max center-to-center distance (pt) between consecutive split frames
         ALLOW_VERTICAL_PAIR: true,        // also pair rotated/vertical or side-by-side split label frames
-        JOIN_SPLIT_PAIRS: true,           // true = join nearby split chains into first frame
-        KEEP_MULTILINE_BREAK: true,       // true = join split frames with "\r" to keep multiline layout
-        REMOVE_MERGED_EXTRA_FRAMES: true, // true = remove extra frames after joining (false = clear text)
+        JOIN_SPLIT_PAIRS: true,           // true = join nearby split room chains into the first frame
+        KEEP_TWO_LINE_BREAK: true,        // true = join split lines with "\r" to keep multiline layout
+        REMOVE_MERGED_SECOND_FRAME: true, // true = remove extra frames after joining (false = clear text)
         CENTER_ALL_TEXT_AT_END: true,     // true = center-justify text frames without moving position
         CENTER_ONLY_JOINED_TEXT: false    // false = all frames in Room Names layer; true = only joined frames
     };
 
     // ======================= live progress palette =======================
     var PROG = (function () {
-        var win = null, lblStep = null, lblStats = null;
+        var win = null, lblLayer = null, lblStep = null, bar = null, lblStats = null;
         var lastTick = 0;
 
-        function init(layerName) {
+        function init(totalLayers) {
             if (!CFG.SHOW_PROGRESS || typeof Window === "undefined") return;
             try {
-                win = new Window("palette", "Combine & Center — " + layerName);
+                win = new Window("palette", "Combine & Center Text — Processing");
                 win.orientation = "column";
                 win.alignChildren = ["fill", "top"];
                 win.margins = 14;
                 win.spacing = 6;
-                win.preferredSize.width = 340;
+                win.preferredSize.width = 360;
 
+                lblLayer = win.add("statictext", undefined, "Preparing layer...");
                 lblStep = win.add("statictext", undefined, "Starting...");
-                lblStats = win.add("statictext", undefined, "Scanned: 0 | Combined: 0");
+                bar = win.add("progressbar", undefined, 0, Math.max(totalLayers, 1));
+                bar.preferredSize.height = 14;
+                lblStats = win.add("statictext", undefined, "Scanned: 0 | Joined: 0");
 
                 win.center();
                 win.show();
@@ -60,14 +63,16 @@
             }
         }
 
-        function update(stepText, scanned, combined, force) {
+        function update(layerIdx, totalLayers, layerName, stepText, scanned, joined, force) {
             if (!win) return;
             var now = new Date().getTime();
             if (!force && (now - lastTick) < 120) return;
             lastTick = now;
             try {
+                lblLayer.text = "Layer " + layerIdx + " / " + totalLayers + ": " + layerName;
                 lblStep.text = stepText;
-                lblStats.text = "Scanned: " + scanned + " | Combined: " + combined;
+                bar.value = layerIdx;
+                lblStats.text = "Scanned: " + scanned + " | Joined: " + joined;
                 win.update();
             } catch (eUpd) {}
         }
@@ -104,11 +109,14 @@
             .replace(/^\s+|\s+$/g, "");
     }
 
-    function findLayer(layers, name) {
+    function findLayerCI(layers, targetName) {
+        var target = String(targetName).replace(/^\s+|\s+$/g, "").toLowerCase();
         for (var i = 0; i < layers.length; i++) {
-            if (layers[i].name === name) return layers[i];
+            if (String(layers[i].name).replace(/^\s+|\s+$/g, "").toLowerCase() === target) {
+                return layers[i];
+            }
             if (layers[i].layers && layers[i].layers.length) {
-                var sub = findLayer(layers[i].layers, name);
+                var sub = findLayerCI(layers[i].layers, targetName);
                 if (sub) return sub;
             }
         }
@@ -194,7 +202,7 @@
             .replace(/\n/g, "\\n");
     }
 
-    // ======================= panel payload & Room Names library =======================
+    // ======================= libraries from panel payload =======================
     function readPayload() {
         var g = $.global, cand = [g.VG_PAYLOAD, g.panelPayload, g.vgPayload, g.scriptPayload], i, p;
         for (i = 0; i < cand.length; i++) {
@@ -233,7 +241,7 @@
             if (f === "") continue;
             out.push({ find: f.toUpperCase(), words: f.toUpperCase().split(" "), rep: rep });
         }
-        // Sort longest multi-word entries first so 3-4 line labels match before shorter sub-phrases
+        // Longest multi-word entries first so 3-4 line labels match before 2-line sub-phrases
         out.sort(function (a, b) { return b.words.length - a.words.length; });
         return out;
     }
@@ -262,17 +270,19 @@
     }
 
     var LIBS = (PAYLOAD && PAYLOAD.libraries) ? PAYLOAD.libraries : null;
+    var libWarn = LIBS ? "" : "No libraries received from the panel - Room Names library matching skipped.";
+
     var lib = LIBS ? parseLib(libLines(LIBS.rooms)) : [];
     var phraseMap = buildPhraseMap(lib);
 
-    var roomsLayer = findLayer(doc.layers, CFG.LAYER_ROOMS);
+    var roomsLayer = findLayerCI(doc.layers, CFG.LAYER_ROOMS);
     if (!roomsLayer) {
         var missingMsg = 'Layer "' + CFG.LAYER_ROOMS + '" not found.';
         if (!CFG.SILENT && typeof alert === "function") alert(missingMsg);
         return '{"ok":false,"error":"' + jsonEscape(missingMsg) + '","message":"' + jsonEscape(missingMsg) + '","log":["' + jsonEscape(missingMsg) + '"]}';
     }
 
-    // ======================= spatial proximity & N-line chaining =======================
+    // ======================= split-label proximity & N-line chaining =======================
     function pairDistanceIfNear(up, lo, maxDistPt) {
         if (up.tf === lo.tf) return -1;
         var hasCap = (typeof maxDistPt === "number" && maxDistPt > 0);
@@ -353,7 +363,7 @@
                     joinedHits.push(firstTf);
                     if (!CFG.DRY_RUN) {
                         try {
-                            var sep = CFG.KEEP_MULTILINE_BREAK ? "\r" : " ";
+                            var sep = CFG.KEEP_TWO_LINE_BREAK ? "\r" : " ";
                             var origParts = [];
                             for (si = 0; si < segs.length; si++) origParts.push(segs[si].bx.s);
                             var origFull = origParts.join(" ");
@@ -361,7 +371,7 @@
                             if (E.rep) {
                                 var styledRep = styled(origFull, E.rep);
                                 var rw = styledRep.split(/\s+/);
-                                if (CFG.KEEP_MULTILINE_BREAK && rw.length === E.words.length) {
+                                if (CFG.KEEP_TWO_LINE_BREAK && rw.length === E.words.length) {
                                     var repLines = [];
                                     for (si = 0; si < segs.length; si++) {
                                         repLines.push(rw.slice(segs[si].start, segs[si].end).join(" "));
@@ -379,7 +389,7 @@
                             }
 
                             for (si = 1; si < segs.length; si++) {
-                                if (CFG.REMOVE_MERGED_EXTRA_FRAMES) {
+                                if (CFG.REMOVE_MERGED_SECOND_FRAME) {
                                     try { segs[si].bx.tf.remove(); } catch (eRm) { segs[si].bx.tf.contents = ""; }
                                 } else {
                                     segs[si].bx.tf.contents = "";
@@ -397,17 +407,17 @@
         return splitCount;
     }
 
-    // ======================= process Room Names layer only =======================
+    // ======================= Room Names layer processing =======================
     var layerState = [];
     var repState = { count: 0 }, joinState = { count: 0 }, log = [];
-    var totalScanned = 0, nCombined = 0, centeredCount = 0;
+    var totalScanned = 0, nRoomSplit = 0, centeredCount = 0;
 
-    PROG.init(CFG.LAYER_ROOMS);
+    PROG.init(1);
 
     try {
+        PROG.update(1, 1, roomsLayer.name, "Collecting text frames...", 0, 0, true);
         openLayerTree(roomsLayer, layerState);
 
-        PROG.update("Collecting text frames...", 0, 0, true);
         var frames = [];
         collectLayerTextFrames(roomsLayer, frames);
         totalScanned = frames.length;
@@ -417,7 +427,7 @@
 
         for (var i = 0; i < totalScanned; i++) {
             if ((i & 63) === 0) {
-                PROG.update("Scanning " + (i + 1) + " / " + totalScanned + "...", totalScanned, 0, false);
+                PROG.update(1, 1, roomsLayer.name, "Scanning " + (i + 1) + " / " + totalScanned + "...", totalScanned, 0, false);
             }
             var tf = frames[i];
             try {
@@ -441,11 +451,11 @@
             } catch (eFrame) {}
         }
 
-        PROG.update("Combining library split labels...", totalScanned, 0, true);
-        nCombined = resolveMultilineChains(roomCand, lib, joinedHits, repState, joinState, CFG.PAIR_MAX_DIST_PT, log);
+        PROG.update(1, 1, roomsLayer.name, "Combining split labels...", totalScanned, 0, false);
+        nRoomSplit = resolveMultilineChains(roomCand, lib, joinedHits, repState, joinState, CFG.PAIR_MAX_DIST_PT, log);
 
         if (CFG.CENTER_ALL_TEXT_AT_END) {
-            PROG.update("Centering text...", totalScanned, nCombined, true);
+            PROG.update(1, 1, roomsLayer.name, "Centering text...", totalScanned, nRoomSplit, false);
             var centerTargets = CFG.CENTER_ONLY_JOINED_TEXT ? joinedHits : frames;
             centeredCount = centerTextFrames(centerTargets);
         }
@@ -455,15 +465,14 @@
     }
 
     var T5 = new Date().getTime();
-    var libWarn = LIBS ? "" : "WARNING: No Room Names library received from panel (0 entries).";
     var shortSummary = (CFG.DRY_RUN ? "[Dry Run] " : "") +
-        'Layer "' + CFG.LAYER_ROOMS + '": scanned ' + totalScanned + " frame(s), combined " + nCombined +
-        " library split label(s), centered " + centeredCount + " frame(s) in " + ((T5 - T0) / 1000).toFixed(2) + "s.";
+        'Layer "' + roomsLayer.name + '": scanned ' + totalScanned + " frame(s), combined " + nRoomSplit +
+        " split label(s), centered " + centeredCount + " frame(s) in " + ((T5 - T0) / 1000).toFixed(2) + "s.";
 
     var msg = [shortSummary];
-    if (libWarn) msg.push(libWarn);
+    if (libWarn) msg.push("WARNING: " + libWarn);
     msg.push("Room Names library entries: " + lib.length);
-    if (log.length) msg.push(log.slice(0, 20).join("\n") + (log.length > 20 ? "\n..." : ""));
+    if (log.length) msg.push(log.slice(0, 15).join("\n") + (log.length > 15 ? "\n..." : ""));
 
     var fullReport = msg.join("\n");
     $.writeln(fullReport);
