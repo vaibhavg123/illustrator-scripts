@@ -1,13 +1,12 @@
 #target illustrator
-// sh_combine_and_center.jsx - combines 2, 3, 4+ line split text frames
-// ONLY on the Room Names layer, strictly matching the panel's Room Names library,
+// sh_combine_and_center.jsx - combines split text frames (ceiling pairs & panel library split labels)
 // and center-aligns text frames without shifting their position.
 
 (function () {
     if (app.documents.length === 0) {
         var noDocMsg = "Open a document first.";
         if (typeof alert === "function") alert(noDocMsg);
-        return '{"ok":false,"error":"' + noDocMsg + '","message":"' + noDocMsg + '","log":["' + noDocMsg + '"]}';
+        return JSON.stringify({ ok: false, error: noDocMsg, message: noDocMsg, log: [noDocMsg] });
     }
 
     var doc = app.activeDocument;
@@ -17,20 +16,30 @@
         (typeof $.global !== "undefined" && $.global.VGTools);
 
     var CFG = {
-        LAYER_ROOMS: "Room Names",        // matched case-insensitively; overridden by panel standards.rooms.layerName if set
-        DRY_RUN: false,                   // true = only count, change nothing
-        SILENT: !!hasPanelBridge,         // true = no final alert when run from panel
-        SHOW_PROGRESS: true,              // true = show live ScriptUI progress palette
-        KEEP_CASE: true,                  // BED 4 -> BEDROOM 4 (follows the case style of the original)
-        MAX_TEXT_LEN: 80,                 // longer texts are skipped before matching
-        PAIR_MAX_GAP_FACTOR: 2.0,         // split labels: max gap = factor x frame size
-        PAIR_MAX_DIST_PT: 120,            // max center-to-center distance (pt) between consecutive split frames
-        ALLOW_VERTICAL_PAIR: true,        // also pair rotated/vertical or side-by-side split label frames
-        JOIN_SPLIT_PAIRS: true,           // true = join nearby split room chains into the first frame
-        KEEP_TWO_LINE_BREAK: true,        // true = join split lines with "\r" to keep multiline layout
-        REMOVE_MERGED_SECOND_FRAME: true, // true = remove extra frames after joining (false = clear text)
-        CENTER_ALL_TEXT_AT_END: true,     // true = center-justify text frames without moving position
-        CENTER_ONLY_JOINED_TEXT: false    // false = all frames in Room Names layer; true = only joined frames
+        DO_CEILING: true,
+        DO_ROOMS: true,
+        DO_ROOMS2: true,
+        DO_SMALL: true,
+        DRY_RUN: false,                 // true = only count, change nothing
+        SILENT: !!hasPanelBridge,       // true = no final alert when run from panel
+        SHOW_PROGRESS: true,            // true = show live ScriptUI progress palette
+        KEEP_CASE: true,                // BED 4 -> BEDROOM 4 (follows the case style of the original)
+        MAX_TEXT_LEN: 80,               // longer texts are skipped before matching
+        PAIR_MAX_GAP_FACTOR: 2.0,       // split labels: max gap = factor x frame size
+        PAIR_MAX_DIST_PT: 120,          // max center-to-center distance (pt) for split room/small pairs (0/null = no cap)
+        CEILING_PAIR_MAX_DIST_PT: 120,  // same, for ceiling height + CEILING pairs (0/null = no cap)
+        ALLOW_VERTICAL_PAIR: true,      // also pair rotated/vertical or side-by-side split label frames
+        JOIN_CEILING_PAIRS: true,       // true = join nearby height + CEILING into one frame on ONE line
+        REMOVE_MERGED_CEILING_SECOND_FRAME: true, // true = remove second frame after joining (false = clear text)
+        REPLACE_CLG: true,              // true = rename CLG / CLG. to CEILING in joined ceiling labels
+        JOIN_SPLIT_PAIRS: true,         // true = join nearby split room/small pair into A1.tf
+        KEEP_TWO_LINE_BREAK: true,      // true = join split pair with line break "\r" to keep 2 lines
+        REMOVE_MERGED_SECOND_FRAME: true, // true = remove B1.tf after joining (false = clear B1.tf text)
+        CENTER_ALL_TEXT_AT_END: true,   // true = center-justify text frames without moving position
+        CENTER_ONLY_JOINED_TEXT: false, // false = all processed text frames; true = only frames joined in this run
+
+        CEILING_HEIGHT: /^\d+(\.\d+)?\s*'$/,
+        CEILING_WORD: /^(CEILING|CLG)\.?$/i
     };
 
     // ======================= live progress palette =======================
@@ -48,7 +57,7 @@
                 win.spacing = 6;
                 win.preferredSize.width = 360;
 
-                lblLayer = win.add("statictext", undefined, "Preparing layer...");
+                lblLayer = win.add("statictext", undefined, "Preparing layers...");
                 lblStep = win.add("statictext", undefined, "Starting...");
                 bar = win.add("progressbar", undefined, 0, Math.max(totalLayers, 1));
                 bar.preferredSize.height = 14;
@@ -109,20 +118,6 @@
             .replace(/^\s+|\s+$/g, "");
     }
 
-    function findLayerCI(layers, targetName) {
-        var target = String(targetName).replace(/^\s+|\s+$/g, "").toLowerCase();
-        for (var i = 0; i < layers.length; i++) {
-            if (String(layers[i].name).replace(/^\s+|\s+$/g, "").toLowerCase() === target) {
-                return layers[i];
-            }
-            if (layers[i].layers && layers[i].layers.length) {
-                var sub = findLayerCI(layers[i].layers, targetName);
-                if (sub) return sub;
-            }
-        }
-        return null;
-    }
-
     function openLayerTree(layer, stateArr) {
         stateArr.push([layer, layer.locked, layer.visible]);
         layer.locked = false;
@@ -165,6 +160,34 @@
         if (!CFG.KEEP_CASE) return rep;
         var letters = orig.replace(/[^A-Za-z]/g, "");
         return (letters.length && orig === orig.toUpperCase()) ? rep.toUpperCase() : rep;
+    }
+
+    function fixCeilingAbbr(str) {
+        return String(str).replace(/\bCLG\b\.?/gi, function (m) {
+            var letters = m.replace(/[^A-Za-z]/g, "");
+            if (letters === letters.toUpperCase()) return "CEILING";
+            if (letters === letters.toLowerCase()) return "ceiling";
+            return "Ceiling";
+        });
+    }
+
+    function joinTwoLines(partA, partB) {
+        var sep = CFG.KEEP_TWO_LINE_BREAK ? "\r" : " ";
+        return partA + sep + partB;
+    }
+
+    function buildPartMap(entries) {
+        var pMap = {};
+        for (var idx = 0; idx < entries.length; idx++) {
+            var wc = entries[idx].words.length;
+            for (var cut = 1; cut < wc; cut++) {
+                var pa = entries[idx].words.slice(0, cut).join(" ");
+                var pb = entries[idx].words.slice(cut).join(" ");
+                (pMap[pa] = pMap[pa] || []).push({ ei: idx, cut: cut, role: "A" });
+                (pMap[pb] = pMap[pb] || []).push({ ei: idx, cut: cut, role: "B" });
+            }
+        }
+        return pMap;
     }
 
     function centerTextFrames(targets) {
@@ -241,237 +264,291 @@
             if (f === "") continue;
             out.push({ find: f.toUpperCase(), words: f.toUpperCase().split(" "), rep: rep });
         }
-        // Longest multi-word entries first so 3-4 line labels match before 2-line sub-phrases
-        out.sort(function (a, b) { return b.words.length - a.words.length; });
         return out;
     }
 
-    // Index every contiguous sub-phrase (1 to W-1 words) for 2, 3, 4+ line matching
-    function buildPhraseMap(entries) {
-        var pMap = {};
-        for (var idx = 0; idx < entries.length; idx++) {
-            var words = entries[idx].words;
-            var wc = words.length;
-            if (wc < 2) continue;
-            for (var s = 0; s < wc; s++) {
-                for (var e = s + 1; e <= wc; e++) {
-                    if (s === 0 && e === wc) continue;
-                    var phrase = words.slice(s, e).join(" ");
-                    (pMap[phrase] = pMap[phrase] || []).push({ ei: idx, start: s, end: e });
-                }
-            }
-        }
-        return pMap;
-    }
-
     var PAYLOAD = readPayload();
-    if (PAYLOAD && PAYLOAD.standards && PAYLOAD.standards.rooms && PAYLOAD.standards.rooms.layerName) {
-        CFG.LAYER_ROOMS = String(PAYLOAD.standards.rooms.layerName);
-    }
-
     var LIBS = (PAYLOAD && PAYLOAD.libraries) ? PAYLOAD.libraries : null;
-    var libWarn = LIBS ? "" : "No libraries received from the panel - Room Names library matching skipped.";
+    var libWarn = LIBS ? "" : "No libraries received from the panel - only ceiling height + CEILING pairs will be combined.";
 
-    var lib = LIBS ? parseLib(libLines(LIBS.rooms)) : [];
-    var phraseMap = buildPhraseMap(lib);
+    var lib = CFG.DO_ROOMS && LIBS ? parseLib(libLines(LIBS.rooms)) : [];
+    var partMap = buildPartMap(lib);
 
-    var roomsLayer = findLayerCI(doc.layers, CFG.LAYER_ROOMS);
-    if (!roomsLayer) {
-        var missingMsg = 'Layer "' + CFG.LAYER_ROOMS + '" not found.';
-        if (!CFG.SILENT && typeof alert === "function") alert(missingMsg);
-        return '{"ok":false,"error":"' + jsonEscape(missingMsg) + '","message":"' + jsonEscape(missingMsg) + '","log":["' + jsonEscape(missingMsg) + '"]}';
-    }
+    var lib2 = CFG.DO_ROOMS2 && LIBS ? parseLib(libLines(LIBS.rooms2)) : [];
+    var partMap2 = buildPartMap(lib2);
 
-    // ======================= split-label proximity & N-line chaining =======================
-    function pairDistanceIfNear(up, lo, maxDistPt) {
-        if (up.tf === lo.tf) return -1;
+    var smallLib = CFG.DO_SMALL && LIBS ? parseLib(libLines(LIBS.small)) : [];
+    var smallPartMap = buildPartMap(smallLib);
+
+    var ceilLib = CFG.DO_CEILING && LIBS ? parseLib(libLines(LIBS.ceiling)) : [];
+    var ceilPartMap = buildPartMap(ceilLib);
+
+    // ======================= split-label pairing (spatial grid) =======================
+    function pairUp(A, B, maxDistPt) {
+        var out = [], i, k, c;
+        if (!A.length || !B.length) return out;
         var hasCap = (typeof maxDistPt === "number" && maxDistPt > 0);
-        var uw = Math.max(up.r - up.l, 1), uh = Math.max(up.t - up.b, 1);
-        var lw = Math.max(lo.r - lo.l, 1), lh = Math.max(lo.t - lo.b, 1);
-        var ucx = (up.l + up.r) / 2, ucy = (up.t + up.b) / 2;
-        var lcx = (lo.l + lo.r) / 2, lcy = (lo.t + lo.b) / 2;
-        var gap = up.b - lo.t;
-        var ddx = Math.abs(ucx - lcx);
-        var ddy = Math.abs(ucy - lcy);
-        var dist = Math.sqrt(ddx * ddx + ddy * ddy);
-
-        if (hasCap && dist > maxDistPt) return -1;
-
-        var stackedOk = (gap >= -uh * 0.5 && gap <= uh * CFG.PAIR_MAX_GAP_FACTOR && ddx <= Math.max(uw, lw) * 1.5);
-        var vertOk = false;
-        if (CFG.ALLOW_VERTICAL_PAIR) {
-            var maxHSpread = Math.max(uw, lw) + Math.max(uh, lh) * (CFG.PAIR_MAX_GAP_FACTOR + 0.5);
-            var maxVSpread = Math.max(uh, lh) + Math.max(uw, lw) * (CFG.PAIR_MAX_GAP_FACTOR + 0.5);
-            vertOk = (ddx <= maxHSpread && ddy <= maxVSpread && (ddx + ddy) > 0);
+        var maxW = 1, maxH = 1;
+        for (i = 0; i < A.length; i++) { maxW = Math.max(maxW, A[i].r - A[i].l); maxH = Math.max(maxH, A[i].t - A[i].b); }
+        for (i = 0; i < B.length; i++) { maxW = Math.max(maxW, B[i].r - B[i].l); maxH = Math.max(maxH, B[i].t - B[i].b); }
+        var maxSpan = Math.max(maxW, maxH, 10);
+        var CELL = Math.max(maxSpan * (CFG.PAIR_MAX_GAP_FACTOR + 2), 25);
+        if (hasCap) CELL = Math.min(CELL, Math.max(maxDistPt, 10));
+        var grid = {}, key;
+        for (i = 0; i < A.length; i++) {
+            key = Math.floor((A[i].l + A[i].r) / 2 / CELL) + "," + Math.floor((A[i].t + A[i].b) / 2 / CELL);
+            (grid[key] = grid[key] || []).push(A[i]);
         }
-        return (stackedOk || vertOk) ? dist : -1;
-    }
+        var cand = [];
+        for (i = 0; i < B.length; i++) {
+            var lo = B[i], lcx = (lo.l + lo.r) / 2, lcy = (lo.t + lo.b) / 2;
+            var lw = Math.max(lo.r - lo.l, 1), lh = Math.max(lo.t - lo.b, 1);
+            var cx = Math.floor(lcx / CELL), cy = Math.floor(lcy / CELL), dx, dy;
+            for (dx = -1; dx <= 1; dx++) for (dy = -1; dy <= 1; dy++) {
+                var lst = grid[(cx + dx) + "," + (cy + dy)];
+                if (!lst) continue;
+                for (k = 0; k < lst.length; k++) {
+                    var up = lst[k];
+                    var uw = Math.max(up.r - up.l, 1), uh = Math.max(up.t - up.b, 1);
+                    var ucx = (up.l + up.r) / 2, ucy = (up.t + up.b) / 2;
+                    var gap = up.b - lo.t;
+                    var ddx = Math.abs(ucx - lcx);
+                    var ddy = Math.abs(ucy - lcy);
+                    var dist = Math.sqrt(ddx * ddx + ddy * ddy);
 
-    function findChainsDFS(byStart, targetLen, maxDistPt, pos, chain, totalDist, allChains) {
-        if (pos === targetLen) {
-            if (chain.length >= 2) allChains.push({ segs: chain.slice(0), dist: totalDist });
-            return;
-        }
-        var opts = byStart[pos];
-        if (!opts) return;
-        for (var oi = 0; oi < opts.length; oi++) {
-            var seg = opts[oi];
-            if (seg.bx.used) continue;
-            var dup = false;
-            for (var ci = 0; ci < chain.length; ci++) {
-                if (chain[ci].bx === seg.bx) { dup = true; break; }
-            }
-            if (dup) continue;
+                    if (hasCap && dist > maxDistPt) continue;
 
-            var stepDist = 0;
-            if (chain.length > 0) {
-                stepDist = pairDistanceIfNear(chain[chain.length - 1].bx, seg.bx, maxDistPt);
-                if (stepDist < 0) continue;
-            }
-            chain.push(seg);
-            findChainsDFS(byStart, targetLen, maxDistPt, seg.end, chain, totalDist + stepDist, allChains);
-            chain.pop();
-        }
-    }
+                    var stackedOk = (gap >= -uh * 0.5 && gap <= uh * CFG.PAIR_MAX_GAP_FACTOR && ddx <= Math.max(uw, lw) * 1.5);
+                    var vertOk = false;
+                    if (CFG.ALLOW_VERTICAL_PAIR) {
+                        var maxHSpread = Math.max(uw, lw) + Math.max(uh, lh) * (CFG.PAIR_MAX_GAP_FACTOR + 0.5);
+                        var maxVSpread = Math.max(uh, lh) + Math.max(uw, lw) * (CFG.PAIR_MAX_GAP_FACTOR + 0.5);
+                        vertOk = (ddx <= maxHSpread && ddy <= maxVSpread && (ddx + ddy) > 0);
+                    }
 
-    function resolveMultilineChains(entryMap, entries, joinedHits, repCounter, joinCounter, maxDistPt, log) {
-        var splitCount = 0;
-        for (var ei = 0; ei < entries.length; ei++) {
-            var byStart = entryMap[ei];
-            if (!byStart || !byStart[0]) continue;
-            var E = entries[ei];
-            var allChains = [];
-
-            findChainsDFS(byStart, E.words.length, maxDistPt, 0, [], 0, allChains);
-            if (!allChains.length) continue;
-
-            allChains.sort(function (a, b) { return a.dist - b.dist; });
-
-            for (var chIdx = 0; chIdx < allChains.length; chIdx++) {
-                var segs = allChains[chIdx].segs;
-                var conflict = false, si;
-                for (si = 0; si < segs.length; si++) {
-                    if (segs[si].bx.used) { conflict = true; break; }
+                    if (!stackedOk && !vertOk) continue;
+                    cand.push({ u: up, l: lo, d: dist });
                 }
-                if (conflict) continue;
+            }
+        }
+        cand.sort(function (a, b) { return a.d - b.d; });
+        for (i = 0; i < cand.length; i++) {
+            c = cand[i];
+            if (c.u.used || c.l.used) continue;
+            c.u.used = true;
+            c.l.used = true;
+            out.push([c.u, c.l]);
+        }
+        return out;
+    }
 
-                for (si = 0; si < segs.length; si++) segs[si].bx.used = true;
+    var lastBoxTf = null, lastBounds = null;
+    function boxOf(tf, s, u) {
+        if (tf !== lastBoxTf) { lastBounds = tf.geometricBounds; lastBoxTf = tf; }
+        var b = lastBounds;
+        return { tf: tf, s: s, u: u, l: b[0], t: b[1], r: b[2], b: b[3], used: false };
+    }
+
+    function resolveSplitBuckets(buckets, entries, joinedHits, repCounter, joinCounter, tagSuffix, maxDistPt) {
+        var splitCount = 0, bkey;
+        for (bkey in buckets) {
+            var B = buckets[bkey], E = entries[B.ei], Au = [], Bl = [], z;
+            for (z = 0; z < B.A.length; z++) if (!B.A[z].used) Au.push(B.A[z]);
+            for (z = 0; z < B.B.length; z++) if (!B.B[z].used) Bl.push(B.B[z]);
+            var rp = pairUp(Au, Bl, maxDistPt);
+            for (z = 0; z < rp.length; z++) {
+                var A1 = rp[z][0], B1 = rp[z][1];
+                if (A1.tf === B1.tf) continue;
                 splitCount++;
 
-                var firstTf = segs[0].bx.tf;
                 if (CFG.JOIN_SPLIT_PAIRS) {
-                    joinedHits.push(firstTf);
+                    joinedHits.push(A1.tf);
                     if (!CFG.DRY_RUN) {
                         try {
-                            var sep = CFG.KEEP_TWO_LINE_BREAK ? "\r" : " ";
-                            var origParts = [];
-                            for (si = 0; si < segs.length; si++) origParts.push(segs[si].bx.s);
-                            var origFull = origParts.join(" ");
-
                             if (E.rep) {
-                                var styledRep = styled(origFull, E.rep);
+                                var styledRep = styled(A1.s + " " + B1.s, E.rep);
                                 var rw = styledRep.split(/\s+/);
-                                if (CFG.KEEP_TWO_LINE_BREAK && rw.length === E.words.length) {
-                                    var repLines = [];
-                                    for (si = 0; si < segs.length; si++) {
-                                        repLines.push(rw.slice(segs[si].start, segs[si].end).join(" "));
-                                    }
-                                    firstTf.contents = repLines.join("\r");
+                                if (CFG.KEEP_TWO_LINE_BREAK && rw.length >= 2) {
+                                    A1.tf.contents = joinTwoLines(rw.slice(0, B.cut).join(" "), rw.slice(B.cut).join(" "));
                                 } else {
-                                    firstTf.contents = styledRep;
+                                    A1.tf.contents = styledRep;
                                 }
                                 repCounter.count++;
-                                log.push(origParts.join(" + ") + " -> " + norm(firstTf.contents));
+                                log.push(A1.s + " + " + B1.s + " -> " + norm(A1.tf.contents) + (tagSuffix || ""));
                             } else {
-                                firstTf.contents = origParts.join(sep);
+                                A1.tf.contents = joinTwoLines(A1.s, B1.s);
                                 joinCounter.count++;
-                                log.push(origParts.join(" + ") + " [joined " + segs.length + "-line]");
+                                log.push(A1.s + " + " + B1.s + " [joined 2-line]" + (tagSuffix || ""));
                             }
 
-                            for (si = 1; si < segs.length; si++) {
-                                if (CFG.REMOVE_MERGED_SECOND_FRAME) {
-                                    try { segs[si].bx.tf.remove(); } catch (eRm) { segs[si].bx.tf.contents = ""; }
-                                } else {
-                                    segs[si].bx.tf.contents = "";
-                                }
+                            if (CFG.REMOVE_MERGED_SECOND_FRAME) {
+                                try { B1.tf.remove(); } catch (eRm) { B1.tf.contents = ""; }
+                            } else {
+                                B1.tf.contents = "";
                             }
                         } catch (eJoin) {
-                            for (si = 1; si < segs.length; si++) joinedHits.push(segs[si].bx.tf);
+                            joinedHits.push(B1.tf);
                         }
                     }
                 } else {
-                    for (si = 0; si < segs.length; si++) joinedHits.push(segs[si].bx.tf);
+                    joinedHits.push(A1.tf);
+                    joinedHits.push(B1.tf);
                 }
             }
         }
         return splitCount;
     }
 
-    // ======================= Room Names layer processing =======================
-    var layerState = [];
+    // ======================= layer-by-layer processing =======================
+    var totalLayers = doc.layers.length;
     var repState = { count: 0 }, joinState = { count: 0 }, log = [];
-    var totalScanned = 0, nRoomSplit = 0, centeredCount = 0;
+    var totalScanned = 0, centeredCount = 0;
+    var nCeilPairs = 0, nCeilSplit = 0, nRoomSplit = 0, nRoom2Split = 0, nSmallSplit = 0;
 
-    PROG.init(1);
+    PROG.init(totalLayers);
 
     try {
-        PROG.update(1, 1, roomsLayer.name, "Collecting text frames...", 0, 0, true);
-        openLayerTree(roomsLayer, layerState);
+        for (var lIdx = 0; lIdx < totalLayers; lIdx++) {
+            var curLayer = doc.layers[lIdx];
+            var curLayerName = curLayer.name;
+            var layerState = [];
 
-        var frames = [];
-        collectLayerTextFrames(roomsLayer, frames);
-        totalScanned = frames.length;
+            PROG.update(lIdx + 1, totalLayers, curLayerName, "Collecting text frames...", totalScanned, joinState.count + repState.count, true);
 
-        var joinedHits = [];
-        var roomCand = {};
+            openLayerTree(curLayer, layerState);
 
-        for (var i = 0; i < totalScanned; i++) {
-            if ((i & 63) === 0) {
-                PROG.update(1, 1, roomsLayer.name, "Scanning " + (i + 1) + " / " + totalScanned + "...", totalScanned, 0, false);
+            var frames = [];
+            collectLayerTextFrames(curLayer, frames);
+            var n = frames.length;
+            totalScanned += n;
+
+            if (n === 0) {
+                restoreLayerTree(layerState);
+                continue;
             }
-            var tf = frames[i];
-            try {
-                var s = tf.contents;
-                if (!s || s.length > CFG.MAX_TEXT_LEN) continue;
-                s = norm(s);
-                if (s === "") continue;
-                var u = s.toUpperCase();
 
-                var hits = phraseMap[u];
-                if (hits) {
-                    var b = tf.geometricBounds;
-                    var bx = { tf: tf, s: s, u: u, l: b[0], t: b[1], r: b[2], b: b[3], used: false };
-                    for (var hi = 0; hi < hits.length; hi++) {
-                        var h = hits[hi];
-                        if (!roomCand[h.ei]) roomCand[h.ei] = {};
-                        if (!roomCand[h.ei][h.start]) roomCand[h.ei][h.start] = [];
-                        roomCand[h.ei][h.start].push({ bx: bx, start: h.start, end: h.end });
+            var joinedHits = [];
+            var words = [], heights = [], buckets = {}, buckets2 = {}, smallBuckets = {}, ceilBuckets = {};
+
+            for (var i = 0; i < n; i++) {
+                if ((i & 63) === 0) {
+                    PROG.update(lIdx + 1, totalLayers, curLayerName, "Scanning " + (i + 1) + " / " + n + "...", totalScanned, joinState.count + repState.count, false);
+                }
+                var tf = frames[i];
+                try {
+                    var s = tf.contents;
+                    if (!s || s.length > CFG.MAX_TEXT_LEN) continue;
+                    s = norm(s);
+                    if (s === "") continue;
+                    var u = s.toUpperCase();
+
+                    if (CFG.DO_CEILING) {
+                        if (CFG.CEILING_WORD.test(s)) { words.push(boxOf(tf, s, u)); continue; }
+                        if (CFG.CEILING_HEIGHT.test(s)) { heights.push(boxOf(tf, s, u)); continue; }
+                    }
+
+                    var spl = CFG.DO_SMALL ? smallPartMap[u] : null;
+                    if (spl) {
+                        var sbx = boxOf(tf, s, u), sq, spe, sbk;
+                        for (sq = 0; sq < spl.length; sq++) {
+                            spe = spl[sq];
+                            sbk = spe.ei + ":" + spe.cut;
+                            if (!smallBuckets[sbk]) smallBuckets[sbk] = { ei: spe.ei, cut: spe.cut, A: [], B: [] };
+                            smallBuckets[sbk][spe.role].push(sbx);
+                        }
+                    }
+                    var pl2 = CFG.DO_ROOMS2 ? partMap2[u] : null;
+                    if (pl2) {
+                        var bx2 = boxOf(tf, s, u), q2, pe2, bk2;
+                        for (q2 = 0; q2 < pl2.length; q2++) {
+                            pe2 = pl2[q2];
+                            bk2 = pe2.ei + ":" + pe2.cut;
+                            if (!buckets2[bk2]) buckets2[bk2] = { ei: pe2.ei, cut: pe2.cut, A: [], B: [] };
+                            buckets2[bk2][pe2.role].push(bx2);
+                        }
+                    }
+                    var pl = CFG.DO_ROOMS ? partMap[u] : null;
+                    if (pl) {
+                        var bx = boxOf(tf, s, u), q, pe, bk;
+                        for (q = 0; q < pl.length; q++) {
+                            pe = pl[q];
+                            bk = pe.ei + ":" + pe.cut;
+                            if (!buckets[bk]) buckets[bk] = { ei: pe.ei, cut: pe.cut, A: [], B: [] };
+                            buckets[bk][pe.role].push(bx);
+                        }
+                    }
+                    var cpl = CFG.DO_CEILING ? ceilPartMap[u] : null;
+                    if (cpl) {
+                        var cbx = boxOf(tf, s, u), cq, cpe, cbk;
+                        for (cq = 0; cq < cpl.length; cq++) {
+                            cpe = cpl[cq];
+                            cbk = cpe.ei + ":" + cpe.cut;
+                            if (!ceilBuckets[cbk]) ceilBuckets[cbk] = { ei: cpe.ei, cut: cpe.cut, A: [], B: [] };
+                            ceilBuckets[cbk][cpe.role].push(cbx);
+                        }
+                    }
+                } catch (eFrame) {}
+            }
+
+            // ---- ceiling pairs (within this layer)
+            PROG.update(lIdx + 1, totalLayers, curLayerName, "Combining split labels...", totalScanned, joinState.count + repState.count, false);
+            if (words.length && heights.length) {
+                var cp = pairUp(heights, words, CFG.CEILING_PAIR_MAX_DIST_PT);
+                for (var k2 = 0; k2 < cp.length; k2++) {
+                    var hBox = cp[k2][0], wBox = cp[k2][1];
+                    if (hBox.tf === wBox.tf) continue;
+                    joinedHits.push(hBox.tf);
+                    nCeilPairs++;
+                    if (CFG.JOIN_CEILING_PAIRS && !CFG.DRY_RUN) {
+                        try {
+                            var joinedCeil = norm(hBox.s + " " + wBox.s);
+                            if (CFG.REPLACE_CLG) {
+                                var fixedCeil = fixCeilingAbbr(joinedCeil);
+                                if (fixedCeil !== joinedCeil) { joinedCeil = fixedCeil; repState.count++; }
+                            }
+                            hBox.tf.contents = joinedCeil;
+                            joinState.count++;
+                            log.push(hBox.s + " + " + wBox.s + " -> " + joinedCeil + " [1-line Ceiling]");
+                            if (CFG.REMOVE_MERGED_CEILING_SECOND_FRAME) {
+                                try { wBox.tf.remove(); } catch (eCeilRm) { wBox.tf.contents = ""; }
+                            } else {
+                                wBox.tf.contents = "";
+                            }
+                        } catch (eCeilJoin) {
+                            joinedHits.push(wBox.tf);
+                        }
                     }
                 }
-            } catch (eFrame) {}
-        }
+            }
 
-        PROG.update(1, 1, roomsLayer.name, "Combining split labels...", totalScanned, 0, false);
-        nRoomSplit = resolveMultilineChains(roomCand, lib, joinedHits, repState, joinState, CFG.PAIR_MAX_DIST_PT, log);
+            // ---- library split pairs
+            nSmallSplit += resolveSplitBuckets(smallBuckets, smallLib, joinedHits, repState, joinState, " [Small]", CFG.PAIR_MAX_DIST_PT);
+            nRoomSplit += resolveSplitBuckets(buckets, lib, joinedHits, repState, joinState, "", CFG.PAIR_MAX_DIST_PT);
+            nRoom2Split += resolveSplitBuckets(buckets2, lib2, joinedHits, repState, joinState, " [Room Names 2]", CFG.PAIR_MAX_DIST_PT);
+            nCeilSplit += resolveSplitBuckets(ceilBuckets, ceilLib, joinedHits, repState, joinState, " [Ceiling]", CFG.PAIR_MAX_DIST_PT);
 
-        if (CFG.CENTER_ALL_TEXT_AT_END) {
-            PROG.update(1, 1, roomsLayer.name, "Centering text...", totalScanned, nRoomSplit, false);
-            var centerTargets = CFG.CENTER_ONLY_JOINED_TEXT ? joinedHits : frames;
-            centeredCount = centerTextFrames(centerTargets);
+            // ---- center text frames while layer is already unlocked
+            if (CFG.CENTER_ALL_TEXT_AT_END) {
+                PROG.update(lIdx + 1, totalLayers, curLayerName, "Centering text...", totalScanned, joinState.count + repState.count, false);
+                var centerTargets = CFG.CENTER_ONLY_JOINED_TEXT ? joinedHits : frames;
+                centeredCount += centerTextFrames(centerTargets);
+            }
+
+            restoreLayerTree(layerState);
         }
     } finally {
-        restoreLayerTree(layerState);
         PROG.close();
     }
 
     var T5 = new Date().getTime();
+    var totalCombined = nCeilPairs + nCeilSplit + nRoomSplit + nRoom2Split + nSmallSplit;
     var shortSummary = (CFG.DRY_RUN ? "[Dry Run] " : "") +
-        'Layer "' + roomsLayer.name + '": scanned ' + totalScanned + " frame(s), combined " + nRoomSplit +
-        " split label(s), centered " + centeredCount + " frame(s) in " + ((T5 - T0) / 1000).toFixed(2) + "s.";
+        "Scanned " + totalScanned + " frames across " + totalLayers + " layers, combined " + totalCombined +
+        " split pair(s), centered " + centeredCount + " frame(s) in " + ((T5 - T0) / 1000).toFixed(2) + "s.";
 
     var msg = [shortSummary];
     if (libWarn) msg.push("WARNING: " + libWarn);
-    msg.push("Room Names library entries: " + lib.length);
+    msg.push("Combined: " + nCeilPairs + " ceiling pair(s), " + nRoomSplit + " room split(s), " + nRoom2Split + " room2 split(s), " + nSmallSplit + " small split(s), " + nCeilSplit + " ceiling-lib split(s).");
     if (log.length) msg.push(log.slice(0, 15).join("\n") + (log.length > 15 ? "\n..." : ""));
 
     var fullReport = msg.join("\n");
