@@ -24,17 +24,17 @@
         }
     }
 
-    // Matches dimensions like 12'-1"X 10'-8" or 12'-1"X10'-8"
-    var dimensionRegex = /(\d+['’]\s*-\s*\d+["”])\s*X\s*(\d+['’]\s*-\s*\d+["”])/g;
+    // Matches dimensions like 12'-1"X 10'-8", 12'-1"X10'-8", 16'-1"x 14'-1", 16'-1"×14'-1"
+    var dimensionRegex = /(\d+['’]\s*-\s*\d+["”])\s*[x×]\s*(\d+['’]\s*-\s*\d+["”])/gi;
     var updatedCount = 0;
 
     for (var k = 0; k < targets.length; k++) {
         var tf = targets[k];
         var originalText = tf.contents;
+        var newText = originalText.replace(dimensionRegex, "$1 x $2");
 
-        if (dimensionRegex.test(originalText)) {
-            dimensionRegex.lastIndex = 0;
-            tf.contents = originalText.replace(dimensionRegex, "$1 x $2");
+        if (newText !== originalText) {
+            tf.contents = newText;
             updatedCount++;
         }
     }
