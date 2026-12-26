@@ -46,8 +46,12 @@
         CENTER_ALL_TEXT_AT_END: true,   // true = center-justify text frames without moving position
         CENTER_ONLY_SORTED_TEXT: false, // false = all processed text frames; true = only frames sorted in this run
 
-        // whole-frame ceiling labels; trailing period and the CLG abbreviation are accepted
-        CEILING_PATTERNS: [ /^\d+(\.\d+)?\s*'\s*(-?\s*\d+\s*"?)?\s*(CEILING|CLG)\.?$/i, /^\d+(\.\d+)?\s*FT\.?\s*(CEILING|CLG)\.?$/i ],
+        // whole-frame ceiling labels; trailing period, CLG abbreviation, and prefixes (e.g. H.S./, CONC./, CPT./SLOPE TO) are accepted
+        CEILING_PATTERNS: [
+            /^\d+(\.\d+)?\s*'\s*(-?\s*\d+\s*"?)?\s*(CEILING|CLG)\.?$/i,
+            /^\d+(\.\d+)?\s*FT\.?\s*(CEILING|CLG)\.?$/i,
+            /^(?:[A-Z0-9.\-\s]+\/\s*)?(?:SLOPE\s+TO\s+)?\d+(\.\d+)?\s*'\s*(-\s*\d+\s*"?)?\s*(CEILING|CLG)\.?$/i
+        ],
         CEILING_HEIGHT: /^\d+(\.\d+)?\s*'$/,
         CEILING_WORD: /^(CEILING|CLG)\.?$/i,
 
@@ -125,8 +129,14 @@
 
     // ======================= helpers =======================
     function norm(s) {
-        return String(s).replace(/[\u2018\u2019\u2032]/g, "'").replace(/[\u201C\u201D\u2033]/g, '"')
-            .replace(/[\r\n\u0003\u2028\u2029\t]+/g, " ").replace(/\s+/g, " ").replace(/^\s+|\s+$/g, "");
+        return String(s)
+            .replace(/[\u2018\u2019\u2032]/g, "'")
+            .replace(/[\u201C\u201D\u2033]/g, '"')
+            .replace(/''/g, '"')
+            .replace(/[\u2013\u2014]/g, "-")
+            .replace(/[\r\n\u0003\u2028\u2029\t]+/g, " ")
+            .replace(/\s+/g, " ")
+            .replace(/^\s+|\s+$/g, "");
     }
     function anyMatch(list, s) {
         for (var i = 0; i < list.length; i++) if (list[i].test(s)) return true;
@@ -414,6 +424,7 @@
     if (CFG.SKIP_EXISTING_LAYERS) {
         SKIP_LAYERS[CFG.LAYER_SMALL] = true;
         SKIP_LAYERS[CFG.LAYER_ROOMS] = true;
+        SKIP_LAYERS[CFG.LAYER_ROOMS2] = true;
         SKIP_LAYERS[CFG.LAYER_CEILING] = true;
     }
 
