@@ -1,6 +1,7 @@
 #target illustrator
 // sh_combine_and_center.jsx - combines 2, 3, 4+ line split text frames
-// (ceiling pairs & panel library split labels) and center-aligns text without moving position.
+// (ceiling pairs, panel library split labels, and stacked multiline labels)
+// and center-aligns text without moving position.
 
 (function () {
     if (app.documents.length === 0) {
@@ -20,26 +21,34 @@
         DO_ROOMS: true,
         DO_ROOMS2: true,
         DO_SMALL: true,
-        DRY_RUN: false,                 // true = only count, change nothing
-        SILENT: !!hasPanelBridge,       // true = no final alert when run from panel
-        SHOW_PROGRESS: true,            // true = show live ScriptUI progress palette
-        KEEP_CASE: true,                // follows the case style of the original
-        MAX_TEXT_LEN: 80,               // longer texts are skipped before matching
-        PAIR_MAX_GAP_FACTOR: 2.0,       // split labels: max gap = factor x frame size
-        PAIR_MAX_DIST_PT: 120,          // max center-to-center distance (pt) between consecutive split frames
-        CEILING_PAIR_MAX_DIST_PT: 120,  // same, for ceiling height + CEILING pairs
-        ALLOW_VERTICAL_PAIR: true,      // also pair rotated/vertical or side-by-side split label frames
-        JOIN_CEILING_PAIRS: true,       // true = join nearby height + CEILING into one frame on ONE line
+        COMBINE_STACKED_UNMATCHED: true, // true = also combine any stacked 2/3/4+ line text blocks (e.g. COVERED + OUTDOOR + LIVING)
+        STACKED_MAX_GAP_FACTOR: 1.5,     // max vertical gap between stacked lines (x line height)
+        STACKED_FONT_SIZE_TOL: 0.15,     // max font size difference ratio (0.15 = 15%)
+        DRY_RUN: false,                  // true = only count, change nothing
+        SILENT: !!hasPanelBridge,        // true = no final alert when run from panel
+        SHOW_PROGRESS: true,             // true = show live ScriptUI progress palette
+        KEEP_CASE: true,                 // follows the case style of the original
+        MAX_TEXT_LEN: 80,                // longer texts are skipped before matching
+        PAIR_MAX_GAP_FACTOR: 2.0,        // split labels: max gap = factor x frame size
+        PAIR_MAX_DIST_PT: 120,           // max center-to-center distance (pt) between consecutive split frames
+        CEILING_PAIR_MAX_DIST_PT: 120,   // same, for ceiling height + CEILING pairs
+        ALLOW_VERTICAL_PAIR: true,       // also pair rotated/vertical or side-by-side split label frames
+        JOIN_CEILING_PAIRS: true,        // true = join nearby height + CEILING into one frame on ONE line
         REMOVE_MERGED_CEILING_SECOND_FRAME: true, // true = remove second frame after joining
-        REPLACE_CLG: true,              // true = rename CLG / CLG. to CEILING in joined ceiling labels
-        JOIN_SPLIT_PAIRS: true,         // true = join nearby split room/small chains into first frame
-        KEEP_MULTILINE_BREAK: true,     // true = join split frames with "\r" to keep multiline layout
-        REMOVE_MERGED_EXTRA_FRAMES: true, // true = remove extra frames after joining (false = clear text)
-        CENTER_ALL_TEXT_AT_END: true,   // true = center-justify text frames without moving position
-        CENTER_ONLY_JOINED_TEXT: false, // false = all processed text frames; true = only frames joined in this run
+        REPLACE_CLG: true,               // true = rename CLG / CLG. to CEILING in joined ceiling labels
+        JOIN_SPLIT_PAIRS: true,          // true = join nearby split room/small chains into first frame
+        KEEP_MULTILINE_BREAK: true,      // true = join split frames with "\r" to keep multiline layout
+        REMOVE_MERGED_EXTRA_FRAMES: true,// true = remove extra frames after joining (false = clear text)
+        CENTER_ALL_TEXT_AT_END: true,    // true = center-justify text frames without moving position
+        CENTER_ONLY_JOINED_TEXT: false,  // false = all processed text frames; true = only frames joined in this run
 
         CEILING_HEIGHT: /^\d+(\.\d+)?\s*'$/,
-        CEILING_WORD: /^(CEILING|CLG)\.?$/i
+        CEILING_WORD: /^(CEILING|CLG)\.?$/i,
+        DIM_PATTERNS: [
+            /^\d+(\.\d+)?\s*'?\s*(-\s*\d+(\s+\d+\/\d+)?\s*"?)?\s*[X\u00D7]\s*\d+(\.\d+)?\s*'?\s*(-\s*\d+(\s+\d+\/\d+)?\s*"?)?$/i,
+            /^\d+\s*'\s*-\s*\d+(\s+\d+\/\d+)?\s*"?$/,
+            /^\d+(\.\d+)?\s*(m|mm|cm)?\s*[X\u00D7]\s*\d+(\.\d+)?\s*(m|mm|cm)$/i
+        ]
     };
 
     // ======================= live progress palette =======================
@@ -118,6 +127,11 @@
             .replace(/^\s+|\s+$/g, "");
     }
 
+    function anyMatch(list, s) {
+        for (var i = 0; i < list.length; i++) if (list[i].test(s)) return true;
+        return false;
+    }
+
     function openLayerTree(layer, stateArr) {
         stateArr.push([layer, layer.locked, layer.visible]);
         layer.locked = false;
@@ -169,6 +183,14 @@
             if (letters === letters.toLowerCase()) return "ceiling";
             return "Ceiling";
         });
+    }
+
+    function getFontSize(tf) {
+        try {
+            return tf.textRange.characterAttributes.size;
+        } catch (e) {
+            return 0;
+        }
     }
 
     function centerTextFrames(targets) {
@@ -245,12 +267,10 @@
             if (f === "") continue;
             out.push({ find: f.toUpperCase(), words: f.toUpperCase().split(" "), rep: rep });
         }
-        // Sort longest multi-word entries first so 3-4 line labels match before 2-line sub-phrases
         out.sort(function (a, b) { return b.words.length - a.words.length; });
         return out;
     }
 
-    // Index every contiguous sub-phrase (1 to W-1 words) for N-line matching
     function buildPhraseMap(entries) {
         var pMap = {};
         for (var idx = 0; idx < entries.length; idx++) {
@@ -259,7 +279,7 @@
             if (wc < 2) continue;
             for (var s = 0; s < wc; s++) {
                 for (var e = s + 1; e <= wc; e++) {
-                    if (s === 0 && e === wc) continue; // skip whole-entry match
+                    if (s === 0 && e === wc) continue;
                     var phrase = words.slice(s, e).join(" ");
                     (pMap[phrase] = pMap[phrase] || []).push({ ei: idx, start: s, end: e });
                 }
@@ -270,7 +290,6 @@
 
     var PAYLOAD = readPayload();
     var LIBS = (PAYLOAD && PAYLOAD.libraries) ? PAYLOAD.libraries : null;
-    var libWarn = LIBS ? "" : "No libraries received from the panel - only ceiling height + CEILING pairs will be combined.";
 
     var lib = CFG.DO_ROOMS && LIBS ? parseLib(libLines(LIBS.rooms)) : [];
     var phraseMap = buildPhraseMap(lib);
@@ -284,7 +303,7 @@
     var ceilLib = CFG.DO_CEILING && LIBS ? parseLib(libLines(LIBS.ceiling)) : [];
     var ceilPhraseMap = buildPhraseMap(ceilLib);
 
-    // ======================= spatial proximity & N-line chaining =======================
+    // ======================= spatial proximity & chaining =======================
     function pairDistanceIfNear(up, lo, maxDistPt) {
         if (up.tf === lo.tf) return -1;
         var hasCap = (typeof maxDistPt === "number" && maxDistPt > 0);
@@ -329,13 +348,12 @@
         return out;
     }
 
-    // Shared box cache per frame so `used` flag is respected across all libraries
     var frameBoxMap = {};
     function getBox(idx, tf, s, u) {
         var bx = frameBoxMap[idx];
         if (!bx) {
             var b = tf.geometricBounds;
-            bx = { idx: idx, tf: tf, s: s, u: u, l: b[0], t: b[1], r: b[2], b: b[3], used: false };
+            bx = { idx: idx, tf: tf, s: s, u: u, l: b[0], t: b[1], r: b[2], b: b[3], fs: 0, used: false };
             frameBoxMap[idx] = bx;
         }
         return bx;
@@ -351,56 +369,50 @@
         }
     }
 
+    // Standalone DFS helper (outside loops for ExtendScript ES3 safety)
+    function findChainsDFS(byStart, targetLen, maxDistPt, pos, chain, totalDist, allChains) {
+        if (pos === targetLen) {
+            if (chain.length >= 2) allChains.push({ segs: chain.slice(0), dist: totalDist });
+            return;
+        }
+        var opts = byStart[pos];
+        if (!opts) return;
+        for (var oi = 0; oi < opts.length; oi++) {
+            var seg = opts[oi];
+            if (seg.bx.used) continue;
+            var dup = false;
+            for (var ci = 0; ci < chain.length; ci++) {
+                if (chain[ci].bx === seg.bx) { dup = true; break; }
+            }
+            if (dup) continue;
+
+            var stepDist = 0;
+            if (chain.length > 0) {
+                stepDist = pairDistanceIfNear(chain[chain.length - 1].bx, seg.bx, maxDistPt);
+                if (stepDist < 0) continue;
+            }
+            chain.push(seg);
+            findChainsDFS(byStart, targetLen, maxDistPt, seg.end, chain, totalDist + stepDist, allChains);
+            chain.pop();
+        }
+    }
+
     function resolveMultilineChains(entryMap, entries, joinedHits, repCounter, joinCounter, tagSuffix, maxDistPt) {
         var splitCount = 0;
-        // Iterate entries in index order (already sorted longest-first)
         for (var ei = 0; ei < entries.length; ei++) {
             var byStart = entryMap[ei];
             if (!byStart || !byStart[0]) continue;
             var E = entries[ei];
-            var targetLen = E.words.length;
             var allChains = [];
 
-            function dfs(pos, chain, totalDist) {
-                if (pos === targetLen) {
-                    if (chain.length >= 2) {
-                        allChains.push({ segs: chain.slice(0), dist: totalDist });
-                    }
-                    return;
-                }
-                var opts = byStart[pos];
-                if (!opts) return;
-                for (var oi = 0; oi < opts.length; oi++) {
-                    var seg = opts[oi];
-                    if (seg.bx.used) continue;
-                    // Avoid reusing the same frame inside one chain
-                    var dup = false;
-                    for (var ci = 0; ci < chain.length; ci++) {
-                        if (chain[ci].bx === seg.bx) { dup = true; break; }
-                    }
-                    if (dup) continue;
-
-                    var stepDist = 0;
-                    if (chain.length > 0) {
-                        stepDist = pairDistanceIfNear(chain[chain.length - 1].bx, seg.bx, maxDistPt);
-                        if (stepDist < 0) continue;
-                    }
-                    chain.push(seg);
-                    dfs(seg.end, chain, totalDist + stepDist);
-                    chain.pop();
-                }
-            }
-
-            dfs(0, [], 0);
+            findChainsDFS(byStart, E.words.length, maxDistPt, 0, [], 0, allChains);
             if (!allChains.length) continue;
 
-            // Prefer closest chains
             allChains.sort(function (a, b) { return a.dist - b.dist; });
 
             for (var chIdx = 0; chIdx < allChains.length; chIdx++) {
                 var segs = allChains[chIdx].segs;
-                var conflict = false;
-                var si;
+                var conflict = false, si;
                 for (si = 0; si < segs.length; si++) {
                     if (segs[si].bx.used) { conflict = true; break; }
                 }
@@ -458,11 +470,105 @@
         return splitCount;
     }
 
+    // Fallback: combine any remaining vertically stacked text frames (2, 3, 4+ lines)
+    // that share the same font size and horizontal alignment (e.g. COVERED / OUTDOOR / LIVING)
+    function combineStackedUnmatched(pool, joinedHits, joinCounter) {
+        var count = 0, i, j;
+        var active = [];
+        for (i = 0; i < pool.length; i++) {
+            if (!pool[i].used) {
+                pool[i].fs = getFontSize(pool[i].tf);
+                active.push(pool[i]);
+            }
+        }
+        if (active.length < 2) return 0;
+
+        // Sort top-to-bottom (higher top Y first), then left-to-right
+        active.sort(function (a, b) {
+            if (Math.abs(b.t - a.t) > 1) return b.t - a.t;
+            return a.l - b.l;
+        });
+
+        for (i = 0; i < active.length; i++) {
+            var cur = active[i];
+            if (cur.used) continue;
+            var chain = [cur];
+
+            while (true) {
+                var last = chain[chain.length - 1];
+                var uw = Math.max(last.r - last.l, 1);
+                var uh = Math.max(last.t - last.b, 1);
+                var ucx = (last.l + last.r) / 2;
+                var best = null, bestScore = 1e9;
+
+                for (j = 0; j < active.length; j++) {
+                    var cand = active[j];
+                    if (cand.used || cand === last) continue;
+
+                    // Must be directly below `last`
+                    var gap = last.b - cand.t;
+                    if (gap < -uh * 0.35 || gap > uh * CFG.STACKED_MAX_GAP_FACTOR) continue;
+
+                    // Font size must match closely
+                    if (last.fs > 0 && cand.fs > 0) {
+                        var fsDiff = Math.abs(last.fs - cand.fs) / Math.max(last.fs, cand.fs);
+                        if (fsDiff > CFG.STACKED_FONT_SIZE_TOL) continue;
+                    }
+
+                    // Horizontal overlap or close center/left alignment
+                    var lw = Math.max(cand.r - cand.l, 1);
+                    var lcx = (cand.l + cand.r) / 2;
+                    var ddx = Math.abs(ucx - lcx);
+                    var hOverlap = Math.min(last.r, cand.r) - Math.max(last.l, cand.l);
+                    var aligned = (hOverlap > 0) || (ddx <= Math.max(uw, lw) * 0.65);
+                    if (!aligned) continue;
+
+                    var score = Math.abs(gap) + ddx * 0.5;
+                    if (score < bestScore) {
+                        bestScore = score;
+                        best = cand;
+                    }
+                }
+
+                if (!best) break;
+                best.used = true;
+                chain.push(best);
+            }
+
+            if (chain.length >= 2) {
+                cur.used = true;
+                count++;
+                var firstTf = chain[0].tf;
+                joinedHits.push(firstTf);
+
+                if (!CFG.DRY_RUN) {
+                    try {
+                        var sep = CFG.KEEP_MULTILINE_BREAK ? "\r" : " ";
+                        var parts = [];
+                        for (j = 0; j < chain.length; j++) parts.push(chain[j].s);
+                        firstTf.contents = parts.join(sep);
+                        joinCounter.count++;
+                        log.push(parts.join(" + ") + " [stacked " + chain.length + "-line]");
+
+                        for (j = 1; j < chain.length; j++) {
+                            if (CFG.REMOVE_MERGED_EXTRA_FRAMES) {
+                                try { chain[j].tf.remove(); } catch (eRm) { chain[j].tf.contents = ""; }
+                            } else {
+                                chain[j].tf.contents = "";
+                            }
+                        }
+                    } catch (eStackJoin) {}
+                }
+            }
+        }
+        return count;
+    }
+
     // ======================= layer-by-layer processing =======================
     var totalLayers = doc.layers.length;
     var repState = { count: 0 }, joinState = { count: 0 }, log = [];
     var totalScanned = 0, centeredCount = 0;
-    var nCeilPairs = 0, nCeilSplit = 0, nRoomSplit = 0, nRoom2Split = 0, nSmallSplit = 0;
+    var nCeilPairs = 0, nCeilSplit = 0, nRoomSplit = 0, nRoom2Split = 0, nSmallSplit = 0, nStacked = 0;
 
     PROG.init(totalLayers);
 
@@ -488,7 +594,7 @@
 
             frameBoxMap = {};
             var joinedHits = [];
-            var words = [], heights = [];
+            var words = [], heights = [], stackedPool = [];
             var roomCand = {}, room2Cand = {}, smallCand = {}, ceilCand = {};
 
             for (var i = 0; i < n; i++) {
@@ -508,22 +614,29 @@
                         if (CFG.CEILING_HEIGHT.test(s)) { heights.push(getBox(i, tf, s, u)); continue; }
                     }
 
+                    // Skip dimensions from stacked combining so room names don't merge with dimensions below
+                    var isDim = anyMatch(CFG.DIM_PATTERNS, s);
+
                     var sh = CFG.DO_SMALL ? smallPhraseMap[u] : null;
                     var r2h = CFG.DO_ROOMS2 ? phraseMap2[u] : null;
                     var rh = CFG.DO_ROOMS ? phraseMap[u] : null;
                     var ch = CFG.DO_CEILING ? ceilPhraseMap[u] : null;
 
-                    if (sh || r2h || rh || ch) {
-                        var bx = getBox(i, tf, s, u);
-                        if (sh) addCandidate(smallCand, sh, bx);
-                        if (r2h) addCandidate(room2Cand, r2h, bx);
-                        if (rh) addCandidate(roomCand, rh, bx);
-                        if (ch) addCandidate(ceilCand, ch, bx);
+                    var bx = null;
+                    if (sh || r2h || rh || ch || (CFG.COMBINE_STACKED_UNMATCHED && !isDim)) {
+                        bx = getBox(i, tf, s, u);
+                    }
+                    if (sh) addCandidate(smallCand, sh, bx);
+                    if (r2h) addCandidate(room2Cand, r2h, bx);
+                    if (rh) addCandidate(roomCand, rh, bx);
+                    if (ch) addCandidate(ceilCand, ch, bx);
+                    if (CFG.COMBINE_STACKED_UNMATCHED && !isDim && bx) {
+                        stackedPool.push(bx);
                     }
                 } catch (eFrame) {}
             }
 
-            // ---- ceiling pairs (within this layer)
+            // ---- 1. ceiling pairs (within this layer)
             PROG.update(lIdx + 1, totalLayers, curLayerName, "Combining split labels...", totalScanned, joinState.count + repState.count, false);
             if (words.length && heights.length) {
                 var cp = pairUp(heights, words, CFG.CEILING_PAIR_MAX_DIST_PT);
@@ -554,13 +667,18 @@
                 }
             }
 
-            // ---- library N-line split chains (2, 3, 4+ lines)
+            // ---- 2. library N-line split chains (2, 3, 4+ lines)
             nSmallSplit += resolveMultilineChains(smallCand, smallLib, joinedHits, repState, joinState, " [Small]", CFG.PAIR_MAX_DIST_PT);
             nRoomSplit += resolveMultilineChains(roomCand, lib, joinedHits, repState, joinState, "", CFG.PAIR_MAX_DIST_PT);
             nRoom2Split += resolveMultilineChains(room2Cand, lib2, joinedHits, repState, joinState, " [Room Names 2]", CFG.PAIR_MAX_DIST_PT);
             nCeilSplit += resolveMultilineChains(ceilCand, ceilLib, joinedHits, repState, joinState, " [Ceiling]", CFG.PAIR_MAX_DIST_PT);
 
-            // ---- center text frames while layer is already unlocked
+            // ---- 3. fallback: combine any remaining stacked 2/3/4+ line labels
+            if (CFG.COMBINE_STACKED_UNMATCHED) {
+                nStacked += combineStackedUnmatched(stackedPool, joinedHits, joinState);
+            }
+
+            // ---- 4. center text frames while layer is already unlocked
             if (CFG.CENTER_ALL_TEXT_AT_END) {
                 PROG.update(lIdx + 1, totalLayers, curLayerName, "Centering text...", totalScanned, joinState.count + repState.count, false);
                 var centerTargets = CFG.CENTER_ONLY_JOINED_TEXT ? joinedHits : frames;
@@ -574,14 +692,13 @@
     }
 
     var T5 = new Date().getTime();
-    var totalCombined = nCeilPairs + nCeilSplit + nRoomSplit + nRoom2Split + nSmallSplit;
+    var totalCombined = nCeilPairs + nCeilSplit + nRoomSplit + nRoom2Split + nSmallSplit + nStacked;
     var shortSummary = (CFG.DRY_RUN ? "[Dry Run] " : "") +
         "Scanned " + totalScanned + " frames across " + totalLayers + " layers, combined " + totalCombined +
         " split label(s), centered " + centeredCount + " frame(s) in " + ((T5 - T0) / 1000).toFixed(2) + "s.";
 
     var msg = [shortSummary];
-    if (libWarn) msg.push("WARNING: " + libWarn);
-    msg.push("Combined: " + nCeilPairs + " ceiling pair(s), " + nRoomSplit + " room split(s), " + nRoom2Split + " room2 split(s), " + nSmallSplit + " small split(s), " + nCeilSplit + " ceiling-lib split(s).");
+    msg.push("Combined: " + nCeilPairs + " ceiling, " + nRoomSplit + " room, " + nRoom2Split + " room2, " + nSmallSplit + " small, " + nCeilSplit + " ceiling-lib, " + nStacked + " stacked multiline.");
     if (log.length) msg.push(log.slice(0, 15).join("\n") + (log.length > 15 ? "\n..." : ""));
 
     var fullReport = msg.join("\n");
