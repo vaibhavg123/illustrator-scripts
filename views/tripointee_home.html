@@ -137,7 +137,16 @@
             <textarea id="loLibCeiling" rows="5" spellcheck="false" autocomplete="off" wrap="off" title="Ceiling Height library: one entry per line"
                 placeholder="Ceiling height labels, one per line (Find = Replace or Find).&#10;e.g. CPT./SLOPE TO 9'-0&quot; CLG. = 9'-0&quot; CEILING"
                 style="width:100%; box-sizing:border-box; margin-top:3px; padding:5px 7px; font-size:10px; line-height:1.4; font-family:Consolas, Menlo, monospace; resize:vertical; white-space:pre; overflow:auto; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;"></textarea>
-            
+
+            <!-- 2-Line Texts library -->
+            <div style="display:flex; align-items:center; justify-content:space-between; margin-top:8px;">
+                <label for="loLibTwoLines" style="font-size:11px; color:#cbd5e1;">2-Line Texts library</label>
+                <span id="loLibTwoLinesCount" style="font-size:10px; color:#9fb0c3;">0 entries</span>
+            </div>
+            <textarea id="loLibTwoLines" rows="6" spellcheck="false" autocomplete="off" wrap="off" title="2-Line Texts library: use /n for line break"
+                placeholder="One entry per line using /n for line break.&#10;e.g. Great /n Room&#10;Extended /n Foyer"
+                style="width:100%; box-sizing:border-box; margin-top:3px; padding:5px 7px; font-size:10px; line-height:1.4; font-family:Consolas, Menlo, monospace; resize:vertical; white-space:pre; overflow:auto; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;"></textarea>
+                        
             <div style="display:flex; gap:6px; margin-top:6px;">
                 <button type="button" id="loLibReset" class="tool-btn secondary" style="padding:4px 10px; font-size:10px;">Reset all to defaults</button>
             </div>
@@ -293,6 +302,7 @@
 
             <div class="action-btn-row" style="display:flex; flex-direction:column; align-items:flex-start; gap:8px; margin-top:6px;">
                 <button type="button" class="tool-btn secondary" data-jsx="jsx/sort_text_layers.jsx">Sort Text Layers</button>
+                <button type="button" class="tool-btn secondary" data-jsx="jsx/split_two_lines.jsx">Split to 2 Lines</button>
                 <button type="button" class="tool-btn secondary" data-jsx="jsx/apply_standards.jsx">Apply Standards</button>
 
                 <div class="lo-loading-below" style="display:none; width:100%;">
@@ -582,11 +592,32 @@
         "H.S./9'-0\" CLG. = 9'-0\" CEILING",
         "CONC./9'-0\" CLG. = 9'-0\" CEILING"
     ];
-  
+
+    var DEFAULT_TWOLINES_LIB = [
+        "Great /n Room",
+        "Extended /n Foyer",
+        "Family /n Room",
+        "Master /n Bedroom",
+        "Master /n Bath",
+        "Primary /n Suite",
+        "Primary /n Bath",
+        "Casual /n Dining",
+        "Covered /n Porch",
+        "Covered /n Patio",
+        "Game /n Room",
+        "Guest /n Suite",
+        "Mud /n Room",
+        "Pocket /n Office",
+        "Unfinished /n Storage",
+        "Open to /n Below",
+        "Covered Outdoor /n Living"
+    ];
+
     var LIB_STORE_ROOMS = "vgTools.textLib.rooms.v1";
     var LIB_STORE_ROOMS2 = "vgTools.textLib.rooms2.v1";
     var LIB_STORE_SMALL = "vgTools.textLib.small.v1";
     var LIB_STORE_CEILING = "vgTools.textLib.ceiling.v1";
+    var LIB_STORE_TWOLINES = "vgTools.textLib.twoLines.v1";
 
     function bindTabs(container) {
         var root = container || document;
@@ -720,6 +751,9 @@
         var rooms2 = root.querySelector("#loLibRooms2");
         var small = root.querySelector("#loLibSmall");
         var ceiling = root.querySelector("#loLibCeiling");
+        var twoLines = root.querySelector("#loLibTwoLines");
+        var twoLinesCount = root.querySelector("#loLibTwoLinesCount");
+        
         if (!rooms || !small || rooms.dataset.libBound === "true") return;
         rooms.dataset.libBound = "true";
 
@@ -733,16 +767,20 @@
             var a = countLibEntries(rooms.value), b = countLibEntries(small.value);
             var c = rooms2 ? countLibEntries(rooms2.value) : 0;
             var d = ceiling ? countLibEntries(ceiling.value) : 0;
+            var e = twoLines ? countLibEntries(twoLines.value) : 0;
             if (roomsCount) roomsCount.textContent = a + (a === 1 ? " entry" : " entries");
             if (rooms2Count) rooms2Count.textContent = c + (c === 1 ? " entry" : " entries");
             if (smallCount) smallCount.textContent = b + (b === 1 ? " entry" : " entries");
             if (ceilingCount) ceilingCount.textContent = d + (d === 1 ? " entry" : " entries");
+            if (twoLinesCount) twoLinesCount.textContent = e + (e === 1 ? " entry" : " entries");
         }
 
         var savedRooms = storeGet(LIB_STORE_ROOMS);
         var savedRooms2 = storeGet(LIB_STORE_ROOMS2);
         var savedSmall = storeGet(LIB_STORE_SMALL);
         var savedCeiling = storeGet(LIB_STORE_CEILING);
+        var savedTwoLines = storeGet(LIB_STORE_TWOLINES);
+        
         rooms.value = (savedRooms !== null && savedRooms !== undefined) ? savedRooms : DEFAULT_ROOMS_LIB.join("\n");
         if (rooms2) rooms2.value = (savedRooms2 !== null && savedRooms2 !== undefined) ? savedRooms2 : DEFAULT_ROOMS2_LIB.join("\n");
         small.value = (savedSmall !== null && savedSmall !== undefined) ? savedSmall : DEFAULT_SMALL_LIB.join("\n");
@@ -753,6 +791,10 @@
         if (rooms2) rooms2.addEventListener("input", function () { storeSet(LIB_STORE_ROOMS2, rooms2.value); refreshCounts(); });
         small.addEventListener("input", function () { storeSet(LIB_STORE_SMALL, small.value); refreshCounts(); });
         if (ceiling) ceiling.addEventListener("input", function () { storeSet(LIB_STORE_CEILING, ceiling.value); refreshCounts(); });
+        if (twoLines) {
+            twoLines.value = (savedTwoLines !== null && savedTwoLines !== undefined) ? savedTwoLines : DEFAULT_TWOLINES_LIB.join("\n");
+            twoLines.addEventListener("input", function () { storeSet(LIB_STORE_TWOLINES, twoLines.value); refreshCounts(); });
+        }
 
         if (resetBtn) {
             resetBtn.addEventListener("click", function () {
@@ -764,6 +806,10 @@
                 if (rooms2) storeSet(LIB_STORE_ROOMS2, rooms2.value);
                 storeSet(LIB_STORE_SMALL, small.value);
                 if (ceiling) storeSet(LIB_STORE_CEILING, ceiling.value);
+                if (twoLines) {
+                    twoLines.value = DEFAULT_TWOLINES_LIB.join("\n");
+                    storeSet(LIB_STORE_TWOLINES, twoLines.value);
+                }
                 refreshCounts();
                 logMsg("[Text Libraries] Reset to defaults.", "info");
             });
@@ -777,11 +823,13 @@
         var rooms2 = scope.querySelector("#loLibRooms2");
         var small = scope.querySelector("#loLibSmall");
         var ceiling = scope.querySelector("#loLibCeiling");
+        var twoLines = scope.querySelector("#loLibTwoLines");
         return {
             rooms: rooms ? String(rooms.value || "") : "",
             rooms2: rooms2 ? String(rooms2.value || "") : "",
             small: small ? String(small.value || "") : "",
-            ceiling: ceiling ? String(ceiling.value || "") : ""
+            ceiling: ceiling ? String(ceiling.value || "") : "",
+            twoLines: twoLines ? String(twoLines.value || "") : ""
         };
     }
 
@@ -1314,7 +1362,7 @@
     // collect everything before rearranging
     var actions = [
         ["1. Clean plan", [row("sh_graphic_clean"), row("sh_text_clean"), row("sh_text_step1"), row("sort_text_layers")]],
-        ["2. Format text", [row("apply_standards"), row("align_vertical")]],
+        ["2. Format text", [row("apply_standards"), row("align_vertical"), row("split_two_lines")]],
         ["3. Colour", [row("apply_color"), row("apply_tint_fill")]]
     ];
     var graphics = $q("#loGfxOpts").parentElement.parentElement;
@@ -1371,7 +1419,7 @@
     bindJsxButtons(panelRoot, function (btn, jsxPath) {
         var p = getStandardsPayload(panelRoot);
        // pass Room Names / Room Names 2 / Small / Ceiling libraries to text sorters AND apply_standards
-        if (/(sh_text_(clean|step1|step2)|apply_standards|sort_text_layers)\.jsx$/i.test(String(jsxPath || ""))) {
+        if (/(sh_text_(clean|step1|step2)|apply_standards|sort_text_layers|split_two_lines)\.jsx$/i.test(String(jsxPath || ""))) {
             p.libraries = getLibraryPayload(panelRoot);
         }
         // the graphics sorter runs only the cleaning steps ticked in the panel
