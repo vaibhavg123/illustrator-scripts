@@ -292,6 +292,7 @@
             </div>
 
             <div class="action-btn-row" style="display:flex; flex-direction:column; align-items:flex-start; gap:8px; margin-top:6px;">
+                <button type="button" class="tool-btn secondary" data-jsx="jsx/sort_text_layers.jsx">Sort Text Layers</button>
                 <button type="button" class="tool-btn secondary" data-jsx="jsx/apply_standards.jsx">Apply Standards</button>
 
                 <div class="lo-loading-below" style="display:none; width:100%;">
@@ -1313,7 +1314,7 @@
 
     // collect everything before rearranging
     var actions = [
-        ["1. Clean plan", [row("sh_graphic_clean"), row("sh_text_clean"), row("sh_text_step1")]],
+        ["1. Clean plan", [row("sh_graphic_clean"), row("sh_text_clean"), row("sh_text_step1"), row("sort_text_layers")]],
         ["2. Format text", [row("apply_standards"), row("align_vertical")]],
         ["3. Colour", [row("apply_color"), row("apply_tint_fill")]]
     ];
@@ -1371,7 +1372,7 @@
     bindJsxButtons(panelRoot, function (btn, jsxPath) {
         var p = getStandardsPayload(panelRoot);
        // pass Room Names / Room Names 2 / Small / Ceiling libraries to text sorters AND apply_standards
-        if (/(sh_text_(clean|step1|step2)|apply_standards)\.jsx$/i.test(String(jsxPath || ""))) {
+        if (/(sh_text_(clean|step1|step2)|apply_standards|sort_text_layers)\.jsx$/i.test(String(jsxPath || ""))) {
             p.libraries = getLibraryPayload(panelRoot);
         }
         // the graphics sorter runs only the cleaning steps ticked in the panel
