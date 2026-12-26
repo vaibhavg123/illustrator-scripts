@@ -1368,11 +1368,8 @@
     bindScaleCalculator(panelRoot);
     bindJsxButtons(panelRoot, function (btn, jsxPath) {
         var p = getStandardsPayload(panelRoot);
-        // the text sorter gets its Room Names / Small libraries from the boxes in this panel
-        if (/sh_text_clean\.jsx$/i.test(String(jsxPath || ""))) {
-            p.libraries = getLibraryPayload(panelRoot);
-        }
-        if (/sh_text_step1\.jsx$/i.test(String(jsxPath || ""))) {
+        // the text sorter scripts get their Room Names / Small / Ceiling libraries from the boxes in this panel
+        if (/sh_text_(clean|step1|step2)\.jsx$/i.test(String(jsxPath || ""))) {
             p.libraries = getLibraryPayload(panelRoot);
         }
         // the graphics sorter runs only the cleaning steps ticked in the panel
