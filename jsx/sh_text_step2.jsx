@@ -10,9 +10,20 @@
         if (typeof alert === "function") alert(text);
         return json(false, text);
     }
+
     function main() {
         if (!app.documents.length) return fail("Open a document first.");
         var doc = app.activeDocument, T0 = new Date().getTime();
+
+        var CFG = {
+            MAX_TEXT_LEN: 80,
+            PAIR_MAX_GAP_FACTOR: 2.0,
+            PAIR_MAX_DIST_PT: 120,
+            CEILING_PAIR_MAX_DIST_PT: 120,
+            ALLOW_VERTICAL_PAIR: true,
+            KEEP_CASE: true,
+            KEEP_TWO_LINE_BREAK: true
+        };
 
         function secs() { return ((new Date().getTime() - T0) / 1000).toFixed(1) + "s"; }
         function result(text) {
@@ -55,7 +66,11 @@
         if (!PAY || !PAY.libraries) return fail("No libraries received - run this from the panel.");
 
         var NAME = { small: "Small", rooms: "Room Names", rooms2: "Room Names 2", ceiling: "Ceiling Height", dimensions: "Dimensions" };
-        for (var key in NAME) if (PAY.standards && PAY.standards[key] && PAY.standards[key].layerName) NAME[key] = PAY.standards[key].layerName;
+        for (var key in NAME) {
+            if (PAY.standards && PAY.standards[key] && PAY.standards[key].layerName) {
+                NAME[key] = PAY.standards[key].layerName;
+            }
+        }
 
         function norm(s) {
             return String(s)
@@ -68,7 +83,6 @@
                 .replace(/^\s+|\s+$/g, "");
         }
 
-        // Preserve internal line breaks (\r) while cleaning each line
         function cleanMultiline(raw) {
             var lines = String(raw || "").replace(/\r\n|\n|\u0003|\u2028|\u2029/g, "\r").split("\r");
             var out = [], i, ln;
@@ -116,81 +130,67 @@
         ];
         function any(list, s) { for (var i = 0; i < list.length; i++) if (list[i].test(s)) return true; return false; }
 
-        function getAngleDeg(tf) {
-            try {
-                var m = tf.matrix;
-                if (m) return Math.atan2(m.mValueB, m.mValueA) * 180 / Math.PI;
-            } catch (e) {}
-            return 0;
-        }
-        function sameOrientation(degA, degB) {
-            var diff = Math.abs(degA - degB) % 360;
-            if (diff > 180) diff = 360 - diff;
-            return diff <= 15;
-        }
-        function isVerticalDeg(deg) {
-            var a = Math.abs(deg) % 180;
-            return (a >= 75 && a <= 105);
-        }
-
         function box(tf, s, raw) {
             var b = tf.geometricBounds;
-            return {
-                tf: tf,
-                s: s,
-                raw: cleanMultiline(raw),
-                l: b[0], t: b[1], r: b[2], b: b[3],
-                ang: getAngleDeg(tf),
-                used: false
-            };
+            return { tf: tf, s: s, raw: cleanMultiline(raw), l: b[0], t: b[1], r: b[2], b: b[3], used: false };
         }
 
-        // Nearest pairs within 120 pt, supporting both horizontal and vertical (rotated) stacked texts
-        function pairUp(A, B) {
-            var CELL = 120, grid = {}, cand = [], out = [], i, k, dx, dy;
+        // Exact spatial-grid pairUp from sh_text_clean.jsx (supports horizontal & vertical/rotated pairs)
+        function pairUp(A, B, maxDistPt) {
+            var out = [], i, k, c;
+            if (!A.length || !B.length) return out;
+            var hasCap = (typeof maxDistPt === "number" && maxDistPt > 0);
+            var maxW = 1, maxH = 1;
+            for (i = 0; i < A.length; i++) { maxW = Math.max(maxW, A[i].r - A[i].l); maxH = Math.max(maxH, A[i].t - A[i].b); }
+            for (i = 0; i < B.length; i++) { maxW = Math.max(maxW, B[i].r - B[i].l); maxH = Math.max(maxH, B[i].t - B[i].b); }
+            var maxSpan = Math.max(maxW, maxH, 10);
+            var CELL = Math.max(maxSpan * (CFG.PAIR_MAX_GAP_FACTOR + 2), 25);
+            if (hasCap) CELL = Math.min(CELL, Math.max(maxDistPt, 10));
+            var grid = {}, key;
             for (i = 0; i < A.length; i++) {
-                var key = Math.floor((A[i].l + A[i].r) / 2 / CELL) + "," + Math.floor((A[i].t + A[i].b) / 2 / CELL);
+                key = Math.floor((A[i].l + A[i].r) / 2 / CELL) + "," + Math.floor((A[i].t + A[i].b) / 2 / CELL);
                 (grid[key] = grid[key] || []).push(A[i]);
             }
+            var cand = [];
             for (i = 0; i < B.length; i++) {
-                var lo = B[i], x = (lo.l + lo.r) / 2, y = (lo.t + lo.b) / 2;
+                var lo = B[i], lcx = (lo.l + lo.r) / 2, lcy = (lo.t + lo.b) / 2;
                 var lw = Math.max(lo.r - lo.l, 1), lh = Math.max(lo.t - lo.b, 1);
+                var cx = Math.floor(lcx / CELL), cy = Math.floor(lcy / CELL), dx, dy;
                 for (dx = -1; dx <= 1; dx++) for (dy = -1; dy <= 1; dy++) {
-                    var cell = grid[(Math.floor(x / CELL) + dx) + "," + (Math.floor(y / CELL) + dy)];
-                    if (!cell) continue;
-                    for (k = 0; k < cell.length; k++) {
-                        var up = cell[k];
+                    var lst = grid[(cx + dx) + "," + (cy + dy)];
+                    if (!lst) continue;
+                    for (k = 0; k < lst.length; k++) {
+                        var up = lst[k];
                         if (up.tf === lo.tf) continue;
-                        if (!sameOrientation(up.ang, lo.ang)) continue; // don't mix horizontal & vertical
-
                         var uw = Math.max(up.r - up.l, 1), uh = Math.max(up.t - up.b, 1);
                         var ucx = (up.l + up.r) / 2, ucy = (up.t + up.b) / 2;
-                        var ax = Math.abs(ucx - x), ay = Math.abs(ucy - y);
-                        var d = Math.sqrt(ax * ax + ay * ay);
-                        if (d > 120) continue;
+                        var gap = up.b - lo.t;
+                        var ddx = Math.abs(ucx - lcx);
+                        var ddy = Math.abs(ucy - lcy);
+                        var dist = Math.sqrt(ddx * ddx + ddy * ddy);
 
-                        var ok = false;
-                        if (isVerticalDeg(up.ang)) {
-                            // Vertical text: stacked side-by-side horizontally, aligned vertically
-                            var hGap = Math.max(0, Math.max(up.l, lo.l) - Math.min(up.r, lo.r));
-                            var lineThick = Math.max(uw, lw);
-                            ok = (hGap <= lineThick * 2.5 && ay <= Math.max(uh, lh) * 1.5);
-                        } else {
-                            // Horizontal text: stacked vertically, or side-by-side
-                            var gap = up.b - lo.t;
-                            var stacked = (gap >= -uh * 0.5 && gap <= uh * 2.5 && ax <= Math.max(uw, lw) * 1.5);
-                            var side = (ax <= Math.max(uw, lw) + Math.max(uh, lh) * 2.5 && ay <= Math.max(uh, lh) * 1.5 && ax + ay > 0);
-                            ok = stacked || side;
+                        if (hasCap && dist > maxDistPt) continue;
+
+                        var stackedOk = (gap >= -uh * 0.5 && gap <= uh * CFG.PAIR_MAX_GAP_FACTOR && ddx <= Math.max(uw, lw) * 1.5);
+                        var vertOk = false;
+                        if (CFG.ALLOW_VERTICAL_PAIR) {
+                            var maxHSpread = Math.max(uw, lw) + Math.max(uh, lh) * (CFG.PAIR_MAX_GAP_FACTOR + 0.5);
+                            var maxVSpread = Math.max(uh, lh) + Math.max(uw, lw) * (CFG.PAIR_MAX_GAP_FACTOR + 0.5);
+                            vertOk = (ddx <= maxHSpread && ddy <= maxVSpread && (ddx + ddy) > 0);
                         }
-                        if (ok) cand.push({ u: up, l: lo, d: d });
+
+                        if (!stackedOk && !vertOk) continue;
+                        cand.push({ u: up, l: lo, d: dist });
                     }
                 }
             }
             cand.sort(function (a, b) { return a.d - b.d; });
             for (i = 0; i < cand.length; i++) {
-                if (cand[i].u.used || cand[i].l.used) continue;
-                cand[i].u.used = cand[i].l.used = true;
-                out.push([cand[i].u, cand[i].l]);
+                c = cand[i];
+                if (c.u.used || c.l.used) continue;
+                c.u.used = true;
+                c.l.used = true;
+                out.push([c.u, c.l]);
             }
             return out;
         }
@@ -200,7 +200,7 @@
             for (i = 0; i < frames.length; i++) {
                 try {
                     var tf = frames[i], raw = tf.contents;
-                    if (!raw || raw.length > 80) continue;
+                    if (!raw || raw.length > CFG.MAX_TEXT_LEN) continue;
                     var s = norm(raw), u = "$" + s.toUpperCase(), target = null, hit = null;
                     if (!s) continue;
                     for (j = 0; j < ORDER.length; j++) {
@@ -224,21 +224,23 @@
                     }
                 } catch (err) {}
             }
-            var hp = pairUp(heights, words);
+            var hp = pairUp(heights, words, CFG.CEILING_PAIR_MAX_DIST_PT);
             for (i = 0; i < hp.length; i++) pairs.push({ a: hp[i][0], b: hp[i][1], target: "ceiling", e: null });
             for (i = 0; i < words.length; i++) if (!words[i].used) singles.push({ tf: words[i].tf, target: "ceiling", raw: words[i].raw, s: words[i].s, rep: "" });
             for (var key2 in buckets) {
                 var B = buckets[key2], A = [], C = [];
                 for (i = 0; i < B.A.length; i++) if (!B.A[i].used) A.push(B.A[i]);
                 for (i = 0; i < B.B.length; i++) if (!B.B[i].used) C.push(B.B[i]);
-                var rp = pairUp(A, C);
+                var rp = pairUp(A, C, CFG.PAIR_MAX_DIST_PT);
                 for (i = 0; i < rp.length; i++) pairs.push({ a: rp[i][0], b: rp[i][1], target: B.target, e: B.e, cut: B.cut });
             }
             return { singles: singles, pairs: pairs };
         }
 
         function styled(orig, rep) {
-            return (/[A-Za-z]/.test(orig) && orig === orig.toUpperCase()) ? rep.toUpperCase() : rep;
+            if (!CFG.KEEP_CASE) return rep;
+            var letters = orig.replace(/[^A-Za-z]/g, "");
+            return (letters.length && orig === orig.toUpperCase()) ? rep.toUpperCase() : rep;
         }
         function clg(str) {
             return String(str).replace(/\bCLG\b\.?/gi, function (m) {
@@ -246,8 +248,10 @@
                 return l === l.toUpperCase() ? "CEILING" : (l === l.toLowerCase() ? "ceiling" : "Ceiling");
             });
         }
-
-        // Keep multiline break when renaming a single frame that was already multiline
+        function joinTwoLines(partA, partB) {
+            var sep = CFG.KEEP_TWO_LINE_BREAK ? "\r" : " ";
+            return partA + sep + partB;
+        }
         function keepMultiRename(raw, s, rep) {
             var st = styled(s, rep);
             var cleanedRaw = cleanMultiline(raw);
@@ -256,9 +260,21 @@
             var firstLineWords = rawLines[0].split(/\s+/).length;
             var repWords = st.split(/\s+/);
             if (repWords.length > firstLineWords) {
-                return repWords.slice(0, firstLineWords).join(" ") + "\r" + repWords.slice(firstLineWords).join(" ");
+                return joinTwoLines(repWords.slice(0, firstLineWords).join(" "), repWords.slice(firstLineWords).join(" "));
             }
             return st;
+        }
+
+        // Match target layer or any sublayer inside it
+        function findWantedLayerName(tf, wanted) {
+            try {
+                var p = tf.layer;
+                while (p && p.typename === "Layer") {
+                    if (wanted[p.name]) return p.name;
+                    p = p.parent;
+                }
+            } catch (e) {}
+            return null;
         }
 
         var centered = 0, alreadyCentered = 0, centerFailed = 0;
@@ -281,12 +297,17 @@
         try {
             unlockLayers(doc.layers);
             var wanted = {}, all = allText(), i;
-            wanted[NAME.small] = "small"; wanted[NAME.rooms] = "rooms"; wanted[NAME.rooms2] = "rooms2"; wanted[NAME.ceiling] = "ceiling";
+            wanted[NAME.small] = "small";
+            wanted[NAME.rooms] = "rooms";
+            wanted[NAME.rooms2] = "rooms2";
+            wanted[NAME.ceiling] = "ceiling";
+
             var byLayer = {};
             for (i = 0; i < all.length; i++) {
-                var n = all[i].layer.name;
-                if (wanted[n]) (byLayer[n] = byLayer[n] || []).push(all[i]);
+                var ln = findWantedLayerName(all[i], wanted);
+                if (ln) (byLayer[ln] = byLayer[ln] || []).push(all[i]);
             }
+
             for (var name in byLayer) {
                 var found = classify(byLayer[name]);
                 for (i = 0; i < found.singles.length; i++) {
@@ -299,35 +320,24 @@
                 for (i = 0; i < found.pairs.length; i++) {
                     var p = found.pairs[i], text;
                     try {
-                        // Combined midpoint of both original frames (works for horizontal & vertical)
-                        var targetCx = (Math.min(p.a.l, p.b.l) + Math.max(p.a.r, p.b.r)) / 2;
-                        var targetCy = (Math.max(p.a.t, p.b.t) + Math.min(p.a.b, p.b.b)) / 2;
-
                         if (!p.e) {
-                            text = clg(p.a.s + " " + p.b.s);              // ceiling height + CEILING: one line
+                            text = clg(norm(p.a.s + " " + p.b.s)); // ceiling height + CEILING: one line
                         } else if (p.e.rep) {
-                            var w = styled(p.a.s + " " + p.b.s, p.e.rep).split(/\s+/);
-                            text = w.length > 1 ? w.slice(0, p.cut).join(" ") + "\r" + w.slice(p.cut).join(" ") : w[0];
+                            var styledRep = styled(p.a.s + " " + p.b.s, p.e.rep);
+                            var rw = styledRep.split(/\s+/);
+                            text = (CFG.KEEP_TWO_LINE_BREAK && rw.length >= 2)
+                                ? joinTwoLines(rw.slice(0, p.cut).join(" "), rw.slice(p.cut).join(" "))
+                                : styledRep;
                         } else {
-                            text = (p.a.raw || p.a.s) + "\r" + (p.b.raw || p.b.s);
+                            text = joinTwoLines(p.a.raw || p.a.s, p.b.raw || p.b.s);
                         }
                         p.a.tf.contents = text;
-                        p.b.tf.remove();
-
-                        // Re-center joined multiline frame onto the original combined midpoint
-                        try {
-                            var nb = p.a.tf.geometricBounds;
-                            var curCx = (nb[0] + nb[2]) / 2;
-                            var curCy = (nb[1] + nb[3]) / 2;
-                            p.a.tf.translate(targetCx - curCx, targetCy - curCy);
-                        } catch (ePos) {}
-
+                        try { p.b.tf.remove(); } catch (eRm) { p.b.tf.contents = ""; }
                         joined++;
                     } catch (e2) { failed++; }
                 }
             }
 
-            // Refresh flat list after removals so removed frames aren't touched
             var allAfterMerge = allText();
             for (i = 0; i < allAfterMerge.length; i++) {
                 centerFrame(allAfterMerge[i]);
