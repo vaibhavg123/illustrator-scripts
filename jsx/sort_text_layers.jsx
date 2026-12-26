@@ -1,7 +1,7 @@
 #target illustrator
-// sort_text_layers.jsx - moves text frames to their appropriate layers using the panel libraries:
-//   Room Names, Room Names 2, Ceiling Height, Small (from payload.libraries)
-//   Dimensions (pattern match, e.g. 12'-6" x 14'-0", 10' x 12', 9'-6")
+// sort_text_layers.jsx - fast layer-by-layer text sorter (handles grouped texts).
+// Scans doc.textFrames with an O(1) library lookup, ignores non-library texts,
+// and only unlocks/moves layers that actually have matches.
 
 (function () {
     function jsonEscape(str) {
@@ -47,7 +47,7 @@
             .toLowerCase();
     }
 
-    // ---------- index libraries (matches both Find and Replace sides) ----------
+    // ---------- O(1) library lookup + max length guard ----------
     var LAYER_NAMES = {
         rooms: "Room Names",
         rooms2: "Room Names 2",
@@ -57,21 +57,26 @@
     };
 
     var byLibText = {};
+    var maxLibLen = 24;
+
+    function addKey(nk, key) {
+        if (!nk || byLibText[nk]) return;
+        byLibText[nk] = key;
+        if (nk.length + 6 > maxLibLen) maxLibLen = nk.length + 6;
+    }
+
     function indexLibrary(rawText, key) {
         if (!rawText) return;
-        var lines = String(rawText).split(/\r\n|\r|\n/), i, ln, eq, left, right, nk;
+        var lines = String(rawText).split(/\r\n|\r|\n/), i, ln, eq;
         for (i = 0; i < lines.length; i++) {
             ln = lines[i].replace(/^\s+|\s+$/g, "");
             if (!ln || ln.charAt(0) === "#") continue;
             eq = ln.indexOf("=");
             if (eq !== -1) {
-                left = normKey(ln.slice(0, eq));
-                right = normKey(ln.slice(eq + 1));
-                if (left && !byLibText[left]) byLibText[left] = key;
-                if (right && !byLibText[right]) byLibText[right] = key;
+                addKey(normKey(ln.slice(0, eq)), key);
+                addKey(normKey(ln.slice(eq + 1)), key);
             } else {
-                nk = normKey(ln);
-                if (nk && !byLibText[nk]) byLibText[nk] = key;
+                addKey(normKey(ln), key);
             }
         }
     }
@@ -81,40 +86,17 @@
     indexLibrary(LIBS.ceiling, "ceiling");
     indexLibrary(LIBS.small, "small");
 
-    // ---------- dimension detector ----------
-    // Matches e.g. 12'-6" x 14'-0", 12' x 14', 12'-6" X 14', 12'-6", 12.5' x 10.5'
-    var DIM_RE = /^\s*\d+(?:\.\d+)?\s*(?:'|ft\.?)(?:\s*-?\s*\d+(?:\.\d+)?\s*(?:"|in\.?))?(?:\s*[x×]\s*\d+(?:\.\d+)?\s*(?:'|ft\.?)(?:\s*-?\s*\d+(?:\.\d+)?\s*(?:"|in\.?))?)?\s*$/i;
-    function isDimensionText(raw) {
-        var s = String(raw || "").replace(/[\u2018\u2019\u2032]/g, "'").replace(/[\u201C\u201D\u2033]/g, '"').replace(/[\r\n]+/g, " ");
+    // Fast pre-checked dimension matcher (only runs if short & starts with 0-9)
+    var DIM_RE = /^\d+(?:\.\d+)?\s*(?:'|ft\.?)(?:\s*-?\s*\d+(?:\.\d+)?\s*(?:"|in\.?))?(?:\s*[x×]\s*\d+(?:\.\d+)?\s*(?:'|ft\.?)(?:\s*-?\s*\d+(?:\.\d+)?\s*(?:"|in\.?))?)?$/i;
+    function isDimensionFast(raw) {
+        if (raw.length > 24) return false;
+        var c = raw.charCodeAt(0);
+        if (c < 48 || c > 57) return false;
+        var s = raw.replace(/[\u2018\u2019\u2032]/g, "'").replace(/[\u201C\u201D\u2033]/g, '"').replace(/[\r\n]+/g, " ");
         return DIM_RE.test(s);
     }
 
-    function classify(tf) {
-        var raw = tf.contents;
-        var nk = normKey(raw);
-        if (!nk) return null;
-        if (byLibText[nk]) return byLibText[nk];
-        if (isDimensionText(raw)) return "dimensions";
-        return null;
-    }
-
-    // ---------- layers: unlock/show once, get/create target layers, restore ----------
-    var LSTATE = [];
-    function openLayers(layers) {
-        for (var i = 0; i < layers.length; i++) {
-            var L = layers[i];
-            LSTATE.push([L, L.locked, L.visible]);
-            L.locked = false;
-            L.visible = true;
-            if (L.layers.length) openLayers(L.layers);
-        }
-    }
-    function restoreLayers() {
-        for (var i = LSTATE.length - 1; i >= 0; i--) {
-            try { LSTATE[i][0].visible = LSTATE[i][2]; LSTATE[i][0].locked = LSTATE[i][1]; } catch (eR) {}
-        }
-    }
-
+    // ---------- target layer cache (created lazily) ----------
     var targetLayerCache = {};
     function getOrCreateLayer(name) {
         var want = normKey(name);
@@ -123,8 +105,6 @@
         for (i = 0; i < doc.layers.length; i++) {
             L = doc.layers[i];
             if (normKey(L.name) === want) {
-                L.locked = false;
-                L.visible = true;
                 targetLayerCache[want] = L;
                 return L;
             }
@@ -135,57 +115,134 @@
         return L;
     }
 
-    // ---------- move pass (snapshot array first so moving doesn't shift indices) ----------
-    openLayers(doc.layers);
-    var snapshot = [], i;
-    for (i = 0; i < doc.textFrames.length; i++) snapshot.push(doc.textFrames[i]);
+    // ---------- 1. Fast read-only scan: bucket matches by source layer ----------
+    var frames = doc.textFrames;
+    var total = frames.length;
+    var buckets = {};      // layerNameNorm -> { layer, items: [{ tf, key, targetName }] }
+    var bucketOrder = [];
+    var already = 0, skipped = 0;
 
-    var counts = { rooms: 0, rooms2: 0, dimensions: 0, ceiling: 0, small: 0 };
-    var already = 0, unmatched = 0, failed = 0, moved = 0;
+    for (var i = 0; i < total; i++) {
+        var tf = frames[i];
+        var raw = "";
+        try { raw = tf.contents; } catch (eC) { skipped++; continue; }
 
-    for (i = 0; i < snapshot.length; i++) {
-        var tf = snapshot[i];
-        var wasLocked = false;
-        try {
-            var key = classify(tf);
-            if (!key) { unmatched++; continue; }
+        if (!raw || raw.length > maxLibLen) {
+            skipped++;
+            continue;
+        }
 
-            var targetName = LAYER_NAMES[key];
-            if (tf.layer && normKey(tf.layer.name) === normKey(targetName)) {
-                already++;
-                continue;
+        var nk = normKey(raw);
+        var key = byLibText[nk] || null;
+        if (!key && isDimensionFast(nk)) key = "dimensions";
+        if (!key) {
+            skipped++;
+            continue;
+        }
+
+        var targetName = LAYER_NAMES[key];
+        var srcLayer = tf.layer;
+        var srcNameNorm = srcLayer ? normKey(srcLayer.name) : "";
+        if (srcNameNorm === normKey(targetName)) {
+            already++;
+            continue;
+        }
+
+        if (!buckets[srcNameNorm]) {
+            buckets[srcNameNorm] = { layer: srcLayer, items: [] };
+            bucketOrder.push(srcNameNorm);
+        }
+        buckets[srcNameNorm].items.push({ tf: tf, key: key, targetName: targetName });
+    }
+
+    // ---------- 2. Move layer by layer (only unlock touched layers/groups) ----------
+    function unlockChain(layer, saved) {
+        var L = layer, hop = 0;
+        while (L && L.typename === "Layer" && hop < 8) {
+            saved.push([L, L.locked, L.visible]);
+            if (L.locked) L.locked = false;
+            if (!L.visible) L.visible = true;
+            L = L.parent;
+            hop++;
+        }
+    }
+    function unlockParentGroups(item, savedGroups) {
+        var p = item.parent, hop = 0;
+        while (p && p.typename === "GroupItem" && hop < 12) {
+            if (p.locked) {
+                savedGroups.push(p);
+                p.locked = false;
             }
-
-            if (tf.locked) { wasLocked = true; tf.locked = false; }
-            var dest = getOrCreateLayer(targetName);
-            tf.move(dest, ElementPlacement.PLACEATBEGINNING);
-            if (wasLocked) tf.locked = true;
-
-            counts[key]++;
-            moved++;
-        } catch (eM) {
-            failed++;
-            try { if (wasLocked) tf.locked = true; } catch (eL) {}
+            p = p.parent;
+            hop++;
         }
     }
 
-    restoreLayers();
+    var counts = { rooms: 0, rooms2: 0, dimensions: 0, ceiling: 0, small: 0 };
+    var moved = 0, failed = 0;
+
+    for (var bi = 0; bi < bucketOrder.length; bi++) {
+        var b = buckets[bucketOrder[bi]];
+        var savedLayers = [];
+        if (b.layer) unlockChain(b.layer, savedLayers);
+
+        var touchedTargets = {};
+        for (var qi = 0; qi < b.items.length; qi++) {
+            var entry = b.items[qi];
+            var tfMove = entry.tf;
+            var wasTfLocked = false;
+            var savedGroups = [];
+            try {
+                var dest = getOrCreateLayer(entry.targetName);
+                var dKey = normKey(dest.name);
+                if (!touchedTargets[dKey]) {
+                    touchedTargets[dKey] = true;
+                    unlockChain(dest, savedLayers);
+                }
+
+                unlockParentGroups(tfMove, savedGroups);
+                if (tfMove.locked) { wasTfLocked = true; tfMove.locked = false; }
+
+                tfMove.move(dest, ElementPlacement.PLACEATBEGINNING);
+
+                if (wasTfLocked) tfMove.locked = true;
+                for (var g = 0; g < savedGroups.length; g++) savedGroups[g].locked = true;
+
+                counts[entry.key]++;
+                moved++;
+            } catch (eM) {
+                failed++;
+                try { if (wasTfLocked) tfMove.locked = true; } catch (e1) {}
+                for (var g2 = 0; g2 < savedGroups.length; g2++) { try { savedGroups[g2].locked = true; } catch (e2) {} }
+            }
+        }
+
+        // Restore only the layers touched for this bucket
+        for (var si = savedLayers.length - 1; si >= 0; si--) {
+            try {
+                savedLayers[si][0].visible = savedLayers[si][2];
+                savedLayers[si][0].locked = savedLayers[si][1];
+            } catch (eR) {}
+        }
+    }
+
     try { app.redraw(); } catch (eRd) {}
 
     // ---------- report ----------
     var secs = ((new Date().getTime() - T0) / 1000).toFixed(2);
     var log = [
+        "Layers with matches: " + bucketOrder.length,
         "Room Names: " + counts.rooms + " moved",
         "Room Names 2: " + counts.rooms2 + " moved",
         "Dimensions: " + counts.dimensions + " moved",
         "Ceiling Height: " + counts.ceiling + " moved",
         "Small: " + counts.small + " moved",
         "Already on target layer: " + already,
-        "Unmatched (left in place): " + unmatched
+        "Skipped (not in library): " + skipped
     ];
     if (failed) log.push("Failed: " + failed);
     log.push("Time: " + secs + " s");
 
-    var msg = "Moved " + moved + " text(s) to target layers in " + secs + "s" + (failed ? " (" + failed + " failed)" : "") + ".";
+    var msg = "Moved " + moved + " text(s) from " + bucketOrder.length + " layer(s) in " + secs + "s" + (failed ? " (" + failed + " failed)" : "") + ".";
     return result(true, msg, [msg].concat(log));
 })();
