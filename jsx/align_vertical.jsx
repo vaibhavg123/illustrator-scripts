@@ -148,6 +148,26 @@
         return found;
     }
 
+    function getRotateConfig() {
+        var enabled = false;
+        var dir = "cw";
+        var objs = getPayloadObjects();
+        for (var o = 0; o < objs.length; o++) {
+            var src = (objs[o].align && typeof objs[o].align === "object") ? objs[o].align : objs[o];
+            if (typeof src.rotateEnabled !== "undefined") {
+                enabled = !!src.rotateEnabled;
+                if (src.rotateDir) dir = normName(src.rotateDir) === "ccw" ? "ccw" : "cw";
+                break;
+            }
+        }
+        return {
+            enabled: enabled,
+            dir: dir,
+            angle: dir === "ccw" ? 90 : -90, // Illustrator rotate(): positive = CCW, negative = CW
+            label: enabled ? (dir === "ccw" ? "Anticlockwise (90°)" : "Clockwise (90°)") : "Off"
+        };
+    }
+
     // ---------- layers ----------
     function findLayers(layers, name, out) {
         var target = normName(name);
@@ -298,6 +318,7 @@
         );
         var spacing = spInfo.value;
         var radius = rdInfo.value;
+        var rotCfg = getRotateConfig();
 
         var roomNames = getRoomLayerNames();
         var roomLayers = findRoomLayers(doc.layers, roomNames);
@@ -372,14 +393,35 @@
                 continue;
             }
 
-            // Fixed order: Room Names (top), Dimensions, Ceiling Height (bottom).
-            // The block starts at the highest top edge among its texts.
-            var stackTopY = members[0].top;
-            for (var q = 1; q < members.length; q++) {
-                if (members[q].top > stackTopY) stackTopY = members[q].top;
+            // 1. Rotate each text in the set first if checked
+            if (rotCfg.enabled) {
+                for (var rIdx = 0; rIdx < members.length; rIdx++) {
+                    try {
+                        members[rIdx].item.rotate(
+                            rotCfg.angle,
+                            true,  // changePositions
+                            true,  // changeFillPatterns
+                            true,  // changeFillGradients
+                            true,  // changeStrokePattern
+                            Transformation.CENTER
+                        );
+                    } catch (eRot) {}
+                }
             }
 
+            // 2. Refresh bounds after rotation so center-align & stacking use updated geometry
+            var stackTopY = null;
             var anchorX = set.room.cx;
+            for (var q = 0; q < members.length; q++) {
+                var rb = members[q].item.visibleBounds;
+                if (boundsOk(rb)) {
+                    if (stackTopY === null || rb[1] > stackTopY) stackTopY = rb[1];
+                    if (q === 0) anchorX = (rb[0] + rb[2]) / 2;
+                }
+            }
+            if (stackTopY === null) stackTopY = members[0].top;
+
+            // 3. Center-align horizontally and stack vertically (Room Names > Dimensions > Ceiling Height)
             var currentBottomY = null;
             var movedInSet = 0;
 
@@ -427,7 +469,8 @@
             "Room names found: " + rooms.length + " (" + roomCounts.join(", ") + "), nearby candidates: " + cands.length,
             "Rooms skipped (no nearby texts): " + roomsSkipped,
             "Spacing: " + spInfo.source,
-            "Search radius: " + rdInfo.source
+            "Search radius: " + rdInfo.source,
+            "Rotation: " + rotCfg.label
         ];
         if (dimLayers.length === 0) header.push("Layer \"" + DIM_LAYER + "\" not found.");
         if (ceilLayers.length === 0) header.push("Layer \"" + CEIL_LAYER + "\" not found.");
