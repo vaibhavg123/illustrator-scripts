@@ -1,0 +1,43 @@
+#target illustrator
+
+(function () {
+    if (app.documents.length === 0) {
+        alert("Please open a document first.");
+        return;
+    }
+
+    var doc = app.activeDocument;
+    var targets = [];
+
+    // Process selected text frames if any are selected; otherwise check all text frames in the document
+    if (doc.selection && doc.selection.length > 0) {
+        for (var i = 0; i < doc.selection.length; i++) {
+            if (doc.selection[i].typename === "TextFrame") {
+                targets.push(doc.selection[i]);
+            }
+        }
+    }
+
+    if (targets.length === 0) {
+        for (var j = 0; j < doc.textFrames.length; j++) {
+            targets.push(doc.textFrames[j]);
+        }
+    }
+
+    // Matches dimensions like 12'-1"X 10'-8" or 12'-1"X10'-8"
+    var dimensionRegex = /(\d+['’]\s*-\s*\d+["”])\s*X\s*(\d+['’]\s*-\s*\d+["”])/g;
+    var updatedCount = 0;
+
+    for (var k = 0; k < targets.length; k++) {
+        var tf = targets[k];
+        var originalText = tf.contents;
+
+        if (dimensionRegex.test(originalText)) {
+            dimensionRegex.lastIndex = 0;
+            tf.contents = originalText.replace(dimensionRegex, "$1 x $2");
+            updatedCount++;
+        }
+    }
+
+    alert("Updated " + updatedCount + " dimension text frame(s).");
+})();
