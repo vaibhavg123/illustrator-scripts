@@ -382,6 +382,18 @@
                     />
                 </div>
 
+                <div style="display:flex; align-items:center; gap:8px; margin-top:8px;">
+                    <label style="display:flex; align-items:center; gap:5px; flex:1; font-size:11px; color:#cbd5e1; cursor:pointer;">
+                        <input id="loAlignRotate" type="checkbox" style="margin:0;" />
+                        Rotate texts first
+                    </label>
+                    <select id="loAlignRotateDir" title="Rotation direction" disabled
+                        style="width:112px; box-sizing:border-box; padding:4px 6px; font-size:11px; opacity:0.45; background:rgba(0,0,0,0.25); color:#f1f5f9; border:1px solid rgba(255,255,255,0.16); border-radius:4px;">
+                        <option value="cw" style="background:#1e293b; color:#f1f5f9;">Clockwise (90°)</option>
+                        <option value="ccw" style="background:#1e293b; color:#f1f5f9;">Anticlockwise (90°)</option>
+                    </select>
+                </div>
+
                 <div class="action-btn-row" style="display:flex; flex-direction:column; align-items:flex-start; gap:8px; margin-top:8px;">
                     <button type="button" class="tool-btn secondary" data-jsx="jsx/align_vertical.jsx">Align Vertical</button>
 
@@ -668,6 +680,18 @@
                 if (this.value !== cleaned) this.value = cleaned;
             });
         }
+
+        var rotChk = root.querySelector("#loAlignRotate");
+        var rotDir = root.querySelector("#loAlignRotateDir");
+        if (rotChk && rotDir && rotChk.dataset.rotBound !== "true") {
+            rotChk.dataset.rotBound = "true";
+            function syncRotateUi() {
+                rotDir.disabled = !rotChk.checked;
+                rotDir.style.opacity = rotChk.checked ? "1" : "0.45";
+            }
+            rotChk.addEventListener("change", syncRotateUi);
+            syncRotateUi();
+        }
     }
 
     // ------------------------------------------------------------------
@@ -861,11 +885,15 @@
 
         var sp = getVerticalSpacingValue(root, 0);
         var ROOM_LAYERS = ["Room Names", "Room Names 2"];      // both are "room names" for Align Vertical
+        var rotEnabled = readChecked("loAlignRotate");
+        var rotDir = readFont("loAlignRotateDir", "cw");
 
         return {
             verticalSpacingPt: sp.value,
             nearbyRadiusPt: readSize("loAlignRadius", 60),
             roomLayerNames: ROOM_LAYERS,
+            rotateEnabled: rotEnabled,
+            rotateDir: rotDir,
             common: {
                 horizontalScale: readSize("loHScale", 100),
                 verticalScale: readSize("loVScale", 100)
@@ -876,7 +904,9 @@
                 spacingPt: sp.value,
                 verticalSpacingPt: sp.value,
                 spacingSource: sp.source,
-                roomLayerNames: ROOM_LAYERS
+                roomLayerNames: ROOM_LAYERS,
+                rotateEnabled: rotEnabled,
+                rotateDir: rotDir
             },
             standards: {
                 rooms: {
