@@ -1,7 +1,6 @@
 #target illustrator
-// sort_text_layers.jsx - fast layer-by-layer text sorter (handles grouped texts).
-// Scans doc.textFrames with an O(1) library lookup, ignores non-library texts,
-// and only unlocks/moves layers that actually have matches.
+// sort_text_layers.jsx - fast layer-by-layer text sorter (visible & unlocked layers only).
+// Completely ignores hidden or locked layers, groups, and text frames.
 
 (function () {
     function jsonEscape(str) {
@@ -96,6 +95,28 @@
         return DIM_RE.test(s);
     }
 
+    // ---------- visibility & lock checks ----------
+    function isLayerEditable(layer) {
+        var L = layer, hop = 0;
+        while (L && L.typename === "Layer" && hop < 8) {
+            if (L.locked || !L.visible) return false;
+            L = L.parent;
+            hop++;
+        }
+        return true;
+    }
+
+    function isItemEditable(item) {
+        if (item.locked || item.hidden) return false;
+        var p = item.parent, hop = 0;
+        while (p && p.typename === "GroupItem" && hop < 12) {
+            if (p.locked || p.hidden) return false;
+            p = p.parent;
+            hop++;
+        }
+        return true;
+    }
+
     // ---------- target layer cache (created lazily) ----------
     var targetLayerCache = {};
     function getOrCreateLayer(name) {
@@ -115,15 +136,23 @@
         return L;
     }
 
-    // ---------- 1. Fast read-only scan: bucket matches by source layer ----------
+    // ---------- 1. Fast read-only scan (visible & unlocked layers only) ----------
     var frames = doc.textFrames;
     var total = frames.length;
     var buckets = {};      // layerNameNorm -> { layer, items: [{ tf, key, targetName }] }
     var bucketOrder = [];
-    var already = 0, skipped = 0;
+    var already = 0, skipped = 0, ignoredLockedHidden = 0;
 
     for (var i = 0; i < total; i++) {
         var tf = frames[i];
+        var srcLayer = tf.layer;
+
+        // Completely ignore hidden or locked layers / groups / items
+        if (!srcLayer || !isLayerEditable(srcLayer) || !isItemEditable(tf)) {
+            ignoredLockedHidden++;
+            continue;
+        }
+
         var raw = "";
         try { raw = tf.contents; } catch (eC) { skipped++; continue; }
 
@@ -141,8 +170,7 @@
         }
 
         var targetName = LAYER_NAMES[key];
-        var srcLayer = tf.layer;
-        var srcNameNorm = srcLayer ? normKey(srcLayer.name) : "";
+        var srcNameNorm = normKey(srcLayer.name);
         if (srcNameNorm === normKey(targetName)) {
             already++;
             continue;
@@ -155,25 +183,16 @@
         buckets[srcNameNorm].items.push({ tf: tf, key: key, targetName: targetName });
     }
 
-    // ---------- 2. Move layer by layer (only unlock touched layers/groups) ----------
-    function unlockChain(layer, saved) {
+    // ---------- 2. Move layer by layer ----------
+    function unlockTargetChain(layer, saved) {
         var L = layer, hop = 0;
         while (L && L.typename === "Layer" && hop < 8) {
-            saved.push([L, L.locked, L.visible]);
-            if (L.locked) L.locked = false;
-            if (!L.visible) L.visible = true;
-            L = L.parent;
-            hop++;
-        }
-    }
-    function unlockParentGroups(item, savedGroups) {
-        var p = item.parent, hop = 0;
-        while (p && p.typename === "GroupItem" && hop < 12) {
-            if (p.locked) {
-                savedGroups.push(p);
-                p.locked = false;
+            if (L.locked || !L.visible) {
+                saved.push([L, L.locked, L.visible]);
+                if (L.locked) L.locked = false;
+                if (!L.visible) L.visible = true;
             }
-            p = p.parent;
+            L = L.parent;
             hop++;
         }
     }
@@ -183,45 +202,32 @@
 
     for (var bi = 0; bi < bucketOrder.length; bi++) {
         var b = buckets[bucketOrder[bi]];
-        var savedLayers = [];
-        if (b.layer) unlockChain(b.layer, savedLayers);
-
+        var savedTargets = [];
         var touchedTargets = {};
+
         for (var qi = 0; qi < b.items.length; qi++) {
             var entry = b.items[qi];
-            var tfMove = entry.tf;
-            var wasTfLocked = false;
-            var savedGroups = [];
             try {
                 var dest = getOrCreateLayer(entry.targetName);
                 var dKey = normKey(dest.name);
                 if (!touchedTargets[dKey]) {
                     touchedTargets[dKey] = true;
-                    unlockChain(dest, savedLayers);
+                    unlockTargetChain(dest, savedTargets);
                 }
 
-                unlockParentGroups(tfMove, savedGroups);
-                if (tfMove.locked) { wasTfLocked = true; tfMove.locked = false; }
-
-                tfMove.move(dest, ElementPlacement.PLACEATBEGINNING);
-
-                if (wasTfLocked) tfMove.locked = true;
-                for (var g = 0; g < savedGroups.length; g++) savedGroups[g].locked = true;
-
+                entry.tf.move(dest, ElementPlacement.PLACEATBEGINNING);
                 counts[entry.key]++;
                 moved++;
             } catch (eM) {
                 failed++;
-                try { if (wasTfLocked) tfMove.locked = true; } catch (e1) {}
-                for (var g2 = 0; g2 < savedGroups.length; g2++) { try { savedGroups[g2].locked = true; } catch (e2) {} }
             }
         }
 
-        // Restore only the layers touched for this bucket
-        for (var si = savedLayers.length - 1; si >= 0; si--) {
+        // Restore any target layer that was temporarily unlocked/shown
+        for (var si = savedTargets.length - 1; si >= 0; si--) {
             try {
-                savedLayers[si][0].visible = savedLayers[si][2];
-                savedLayers[si][0].locked = savedLayers[si][1];
+                savedTargets[si][0].visible = savedTargets[si][2];
+                savedTargets[si][0].locked = savedTargets[si][1];
             } catch (eR) {}
         }
     }
@@ -231,18 +237,19 @@
     // ---------- report ----------
     var secs = ((new Date().getTime() - T0) / 1000).toFixed(2);
     var log = [
-        "Layers with matches: " + bucketOrder.length,
+        "Visible/unlocked layers with matches: " + bucketOrder.length,
         "Room Names: " + counts.rooms + " moved",
         "Room Names 2: " + counts.rooms2 + " moved",
         "Dimensions: " + counts.dimensions + " moved",
         "Ceiling Height: " + counts.ceiling + " moved",
         "Small: " + counts.small + " moved",
         "Already on target layer: " + already,
+        "Ignored (hidden/locked): " + ignoredLockedHidden,
         "Skipped (not in library): " + skipped
     ];
     if (failed) log.push("Failed: " + failed);
     log.push("Time: " + secs + " s");
 
-    var msg = "Moved " + moved + " text(s) from " + bucketOrder.length + " layer(s) in " + secs + "s" + (failed ? " (" + failed + " failed)" : "") + ".";
+    var msg = "Moved " + moved + " text(s) from " + bucketOrder.length + " visible/unlocked layer(s) in " + secs + "s" + (failed ? " (" + failed + " failed)" : "") + ".";
     return result(true, msg, [msg].concat(log));
 })();
