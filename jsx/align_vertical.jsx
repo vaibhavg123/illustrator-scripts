@@ -168,6 +168,21 @@
         };
     }
 
+    function isHorizontalItem(item) {
+        try {
+            var m = item.matrix;
+            if (!m && item.typename === "GroupItem" && item.textFrames && item.textFrames.length > 0) {
+                m = item.textFrames[0].matrix;
+            }
+            if (m) {
+                var deg = Math.atan2(m.mValueB, m.mValueA) * 180 / Math.PI;
+                var absDeg = Math.abs(deg);
+                return (absDeg <= 15 || Math.abs(absDeg - 180) <= 15);
+            }
+        } catch (e) {}
+        return false;
+    }
+
     // ---------- layers ----------
     function findLayers(layers, name, out) {
         var target = normName(name);
@@ -378,6 +393,7 @@
 
         var setsAligned = 0;
         var itemsMoved = 0;
+        var roomsRotatedOnly = 0;
         var roomsSkipped = 0;
         var logLines = [];
 
@@ -388,14 +404,35 @@
             if (set.dim) { members.push(set.dim); parts.push("dimensions"); }
             if (set.ceil) { members.push(set.ceil); parts.push("ceiling"); }
 
+            // Standalone Room Name (no nearby Dimension or Ceiling)
             if (members.length < 2) {
-                roomsSkipped++;
+                if (rotCfg.enabled && !isHorizontalItem(set.room.item)) {
+                    try {
+                        set.room.item.rotate(
+                            rotCfg.angle,
+                            true,  // changePositions
+                            true,  // changeFillPatterns
+                            true,  // changeFillGradients
+                            true,  // changeStrokePattern
+                            Transformation.CENTER
+                        );
+                        roomsRotatedOnly++;
+                        if (logLines.length < MAX_LOG_SETS) {
+                            logLines.push("\"" + itemLabel(set.room.item, set.idx) + "\": rotated only (no nearby dim/ceiling)");
+                        }
+                    } catch (eRotOnly) {
+                        roomsSkipped++;
+                    }
+                } else {
+                    roomsSkipped++;
+                }
                 continue;
             }
 
-            // 1. Rotate each text in the set first if checked
+            // 1. Rotate each non-horizontal text in the set first if checked
             if (rotCfg.enabled) {
                 for (var rIdx = 0; rIdx < members.length; rIdx++) {
+                    if (isHorizontalItem(members[rIdx].item)) continue;
                     try {
                         members[rIdx].item.rotate(
                             rotCfg.angle,
@@ -456,18 +493,20 @@
             }
         }
 
-        if (setsAligned > MAX_LOG_SETS) {
-            logLines.push("... and " + (setsAligned - MAX_LOG_SETS) + " more set(s)");
+        if ((setsAligned + roomsRotatedOnly) > MAX_LOG_SETS) {
+            logLines.push("... and " + ((setsAligned + roomsRotatedOnly) - MAX_LOG_SETS) + " more");
         }
 
         try { app.redraw(); } catch (eR) {}
 
         var elapsed = ((new Date().getTime() - T0) / 1000).toFixed(2);
-        var summary = "Aligned " + setsAligned + " set(s) (" + itemsMoved + " objects), spacing " + spacing + " pt, in " + elapsed + "s.";
+        var summary = "Aligned " + setsAligned + " set(s) (" + itemsMoved + " objects)" +
+            (roomsRotatedOnly > 0 ? ", rotated " + roomsRotatedOnly + " standalone room(s)" : "") +
+            ", spacing " + spacing + " pt, in " + elapsed + "s.";
         var header = [
             summary,
             "Room names found: " + rooms.length + " (" + roomCounts.join(", ") + "), nearby candidates: " + cands.length,
-            "Rooms skipped (no nearby texts): " + roomsSkipped,
+            "Standalone rooms rotated only: " + roomsRotatedOnly + " | Skipped: " + roomsSkipped,
             "Spacing: " + spInfo.source,
             "Search radius: " + rdInfo.source,
             "Rotation: " + rotCfg.label
@@ -475,7 +514,7 @@
         if (dimLayers.length === 0) header.push("Layer \"" + DIM_LAYER + "\" not found.");
         if (ceilLayers.length === 0) header.push("Layer \"" + CEIL_LAYER + "\" not found.");
 
-        if (setsAligned === 0) {
+        if (setsAligned === 0 && roomsRotatedOnly === 0) {
             var none = "No room names have nearby texts within " + radius + " pt - nothing aligned.";
             return sendPanelResponse(false, none, [none].concat(header.slice(1)));
         }
