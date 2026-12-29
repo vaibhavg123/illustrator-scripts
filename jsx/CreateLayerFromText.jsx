@@ -10,7 +10,12 @@
     var sel = doc.selection;
 
     if (!sel || sel.length === 0) {
-        alert("Please select at least one text object.");
+        alert("Please select one text object.");
+        return;
+    }
+
+    if (sel.length !== 1 || sel[0].typename !== "TextFrame") {
+        alert("Error: Please select only one text object.");
         return;
     }
 
@@ -32,22 +37,10 @@
         return newLayer;
     }
 
-    var movedCount = 0;
+    var item = sel[0];
+    var layerName = sanitizeLayerName(item.contents);
+    var targetLayer = getOrCreateLayer(layerName);
 
-    for (var i = 0; i < sel.length; i++) {
-        var item = sel[i];
-
-        if (item.typename === "TextFrame") {
-            var layerName = sanitizeLayerName(item.contents);
-            var targetLayer = getOrCreateLayer(layerName);
-
-            // Move the text frame to the top of the target layer
-            item.move(targetLayer, ElementPlacement.PLACEATBEGINNING);
-            movedCount++;
-        }
-    }
-
-    if (movedCount === 0) {
-        alert("None of the selected objects were text frames.");
-    }
+    // Move the text frame to the top of the target layer
+    item.move(targetLayer, ElementPlacement.PLACEATBEGINNING);
 })();
