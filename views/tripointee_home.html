@@ -1381,12 +1381,13 @@
                         }
                     } catch (err) {
                         var errMsg = (err && err.message) ? err.message : String(err);
+                        done = true;
+                        clearInterval(timer);
                         setLoadingUi(ui, false, 0);
                         setButtonsBusy(root, false);
                         setStatus(ui.statusEl, "Error: " + errMsg, "#f87171");
                         setLog(ui.logEl, ["Error: " + errMsg]);
                         logMsg("[" + label + "] ERROR -> " + errMsg, "warn");
-                        finish(null);
                     }
                 });
             }, 0);
@@ -1542,8 +1543,8 @@
             items: [
                 { jsx: "jsx/sh_graphic_clean.jsx", label: "Clean Graphics" },
                 { jsx: "jsx/sh_text_clean.jsx", label: "Clean Texts" },
-                { jsx: "jsx/sh_text_step1.jsx", label: "Clean Texts" },
-                { jsx: "jsx/sort_text_layers.jsx", label: "Sort Text Layers" }
+               // { jsx: "jsx/sh_text_step1.jsx", label: "Clean Texts" },
+                { jsx: "jsx/sort_text_layers.jsx", label: "Sort Text Layers" },
                 { jsx: "jsx/sh_text_step2.jsx", label: "Combine Split + Rename + Center" },
                 { run: "jsx/group_fixtures.jsx", label: "Group Fixtures" }
             ]
