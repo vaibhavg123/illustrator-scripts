@@ -1367,75 +1367,147 @@
         }, true);  
     }
 
-    function organizeLayout(root) {
-    function $q(s) { return root.querySelector(s); }
-    function row(file) { return $q('button[data-jsx$="' + file + '.jsx"]').parentElement; }
-    function el(tag, css, text) {
-        var e = document.createElement(tag);
-        e.style.cssText = css;
-        if (text) e.textContent = text;
-        return e;
-    }
-
-    var home = $q("#loPanelClean"), settings = $q("#loPanelDim");
-    if (home.dataset.organized) return;
-    home.dataset.organized = "true";
-
-    // collect everything before rearranging
-    var actions = [
-        ["1. Clean plan", [row("sh_graphic_clean"), row("sh_text_clean"), row("sh_text_step1"), row("sort_text_layers")]],
-        ["2. Format text", [row("apply_standards"), row("align_vertical"), row("split_two_lines")]],
-        ["3. Colour", [row("apply_color"), row("apply_tint_fill")]]
+    // ------------------------------------------------------------------
+    // Universal Home tab layout config.
+    // Add, move, or remove buttons in ANY section right here:
+    //   { jsx: "jsx/file.jsx", label: "Name" }  -> data-jsx (progress bar + status + log)
+    //   { run: "jsx/file.jsx", label: "Name" }  -> data-run-jsx (handled by jsx-buttons.js)
+    //   { heading: "Title" }                    -> sub-heading inside a section
+    // Add another { title: "...", items: [...] } object to create a new section.
+    // ------------------------------------------------------------------
+    var HOME_SECTIONS = [
+        {
+            title: "1. Clean plan",
+            items: [
+                { jsx: "jsx/sh_graphic_clean.jsx", label: "Clean Graphics" },
+                { jsx: "jsx/sh_text_clean.jsx", label: "Clean Texts" },
+                { jsx: "jsx/sh_text_step1.jsx", label: "Clean Texts" },
+                { jsx: "jsx/sort_text_layers.jsx", label: "Sort Text Layers" }
+                // Uncomment either line below if you still want them visible:
+                // { jsx: "jsx/sh_text_step2.jsx", label: "Combine Split + Rename + Center" },
+                // { run: "jsx/group_fixtures.jsx", label: "Group Fixtures" }
+            ]
+        },
+        {
+            title: "2. Format text",
+            items: [
+                { jsx: "jsx/apply_standards.jsx", label: "Apply Standards" },
+                { jsx: "jsx/align_vertical.jsx", label: "Align Vertical" },
+                { jsx: "jsx/split_two_lines.jsx", label: "Split to 2 Lines" }
+            ]
+        },
+        {
+            title: "3. Colour",
+            items: [
+                { jsx: "jsx/apply_color.jsx", label: "Apply Option Color" },
+                { jsx: "jsx/apply_tint_fill.jsx", label: "Option Tint Fill" },
+                { run: "jsx/CreateLayerFromText.jsx", label: "Create Layer From Text" },
+                { run: "jsx/MoveTextToTop.jsx", label: "Move in Layer" }
+            ]
+        },
+        {
+            title: "4. Tools",
+            items: [
+                { run: "jsx/Text_White_Background.jsx", label: "Text Background" },
+                { run: "jsx/add_artboard.jsx", label: "Add Artboard" },
+                { run: "jsx/FixDimensions.jsx", label: "Fix Dimensions" },
+                { run: "jsx/HideFillsTexts.jsx", label: "Hide Fill & Texts" },
+                { heading: "SVG Generate" },
+                { run: "jsx/RenameTexts.jsx", label: "Rename Texts" },
+                { run: "jsx/CleanLayers.jsx", label: "Clean Layer Names" }
+            ]
+        }
     ];
-    var graphics = $q("#loGfxOpts").parentElement.parentElement;
-    var libraries = $q("#loLibRooms").parentElement;
-    var standards = $q("#loSizeRooms").parentElement.parentElement.parentElement;
-    var colours = [$q("#loColorHex").parentElement, $q("#loTintHex").parentElement];
 
-    home.textContent = "";
-    actions.forEach(function (group) {
-        var card = el("div", "margin-bottom:10px; padding:10px; border:1px solid rgba(255,255,255,0.12); border-radius:6px;");
-        card.appendChild(el("div", "font-size:11px; font-weight:600; color:#cbd5e1;", group[0]));
-        group[1].forEach(function (r) {
-            r.style.cssText = "display:flex; flex-direction:column; gap:6px; margin-top:8px;";
-            r.querySelector("button[data-jsx]").style.cssText = "width:100%; padding:8px; font-size:12px;";
-            card.appendChild(r);
+    function organizeLayout(root) {
+        function $q(s) { return root.querySelector(s); }
+        function el(tag, css, text) {
+            var e = document.createElement(tag);
+            if (css) e.style.cssText = css;
+            if (text) e.textContent = text;
+            return e;
+        }
+        function makeButton(attr, jsxPath, label) {
+            var btn = el("button", "", label || jsxPath.split("/").pop().replace(/\.jsx$/i, ""));
+            btn.type = "button";
+            btn.className = "tool-btn secondary";
+            btn.setAttribute(attr, jsxPath);
+            return btn;
+        }
+        function makeJsxRow(jsxPath, label) {
+            var row = el("div", "display:flex; flex-direction:column; align-items:stretch; gap:6px;");
+            row.className = "action-btn-row";
+            row.appendChild(makeButton("data-jsx", jsxPath, label));
+            row.insertAdjacentHTML("beforeend",
+                '<div class="lo-loading-below" style="display:none; width:100%;">' +
+                    '<div class="lo-progress-wrap" style="height:4px; width:100%; background:rgba(255,255,255,0.1); border-radius:999px; overflow:hidden;">' +
+                        '<div class="lo-progress-bar" style="height:100%; width:20%; background:#7cc4fa; border-radius:999px; transition:width 0.25s ease;"></div>' +
+                    '</div>' +
+                '</div>' +
+                '<p class="lo-status" style="display:none; margin:0; font-size:11px; color:#9fb0c3;"></p>' +
+                '<pre class="lo-log" style="display:none; width:100%; box-sizing:border-box; max-height:140px; overflow:auto; margin:0; padding:6px 8px; font-size:10px; line-height:1.35; background:rgba(0,0,0,0.28); border:1px solid rgba(255,255,255,0.1); border-radius:4px; color:#cbd5e1; white-space:pre-wrap;"></pre>'
+            );
+            return row;
+        }
+
+        var home = $q("#loPanelClean"), settings = $q("#loPanelDim");
+        if (home.dataset.organized) return;
+        home.dataset.organized = "true";
+
+        // collect Settings panels before clearing Home
+        var graphics = $q("#loGfxOpts").parentElement.parentElement;
+        var libraries = $q("#loLibRooms").parentElement;
+        var standards = $q("#loSizeRooms").parentElement.parentElement.parentElement;
+        var colours = [$q("#loColorHex").parentElement, $q("#loTintHex").parentElement];
+
+        // render Home sections from config
+        home.textContent = "";
+        HOME_SECTIONS.forEach(function (section) {
+            var card = el("div", "display:flex; flex-direction:column; gap:8px; margin-bottom:10px; padding:10px; border:1px solid rgba(255,255,255,0.12); border-radius:6px;");
+            card.appendChild(el("div", "font-size:12px; font-weight:600; color:#cbd5e1;", section.title));
+
+            section.items.forEach(function (item, idx) {
+                if (item.heading) {
+                    var extraTop = idx > 0 ? "margin-top:4px;" : "";
+                    card.appendChild(el("div", extraTop + "font-size:12px; font-weight:600; color:#cbd5e1;", item.heading));
+                } else if (item.jsx) {
+                    card.appendChild(makeJsxRow(item.jsx, item.label));
+                } else if (item.run) {
+                    card.appendChild(makeButton("data-run-jsx", item.run, item.label));
+                }
+            });
+
+            home.appendChild(card);
         });
-        home.appendChild(card);
-    });
 
-    home.insertAdjacentHTML("beforeend",
-    '<div style="display:flex; flex-direction:column; gap:8px; padding:10px; border:1px solid rgba(255,255,255,0.12); border-radius:6px;">' +
-    '<div style="font-size:12px; font-weight:600; color:#cbd5e1;">4. Tools</div>' +
-    '<button type="button" class="tool-btn secondary" data-run-jsx="jsx/Text_White_Background.jsx">Text Background</button>' +
-    '<button type="button" class="tool-btn secondary" data-run-jsx="jsx/add_artboard.jsx">Add Artboard</button>' +
-    '<button type="button" class="tool-btn secondary" data-run-jsx="jsx/FixDimensions.jsx">Fix Dimensions</button>' +
-    '<button type="button" class="tool-btn secondary" data-run-jsx="jsx/HideFillsTexts.jsx">Hide Fill & Texts</button>' +
-     '<button type="button" class="tool-btn secondary" data-run-jsx="jsx/CreateLayerFromText.jsx">Create Layer From Text</button>' +
-    '<button type="button" class="tool-btn secondary" data-run-jsx="jsx/MoveTextToTop.jsx">Move Text to Top</button>' +
-    '<div style="font-size:12px; font-weight:600; color:#cbd5e1;">SVG Generate</div>' +
-    '<button type="button" class="tool-btn secondary" data-run-jsx="jsx/RenameTexts.jsx">Rename Texts</button>' +
-    '<button type="button" class="tool-btn secondary" data-run-jsx="jsx/CleanLayers.jsx">Clean Layer Names</button>' +
-    '</div>'); 
-
-    settings.textContent = "";
-    [["Graphics cleaning", [graphics]],
-     ["Text libraries", [libraries]],
-     ["Text standards and alignment", [standards]],
-     ["Colours", colours]].forEach(function (group, i) {
-        var box = el("details", "margin-bottom:8px; padding:8px 10px; border:1px solid rgba(255,255,255,0.12); border-radius:6px;");
-        box.open = (i === 0);
-        box.appendChild(el("summary", "cursor:pointer; font-size:12px; font-weight:600; color:#f1f5f9;", group[0]));
-        group[1].forEach(function (node) {
-            node.style.marginTop = "8px";
-            box.appendChild(node);
+        // render Settings tab
+        settings.textContent = "";
+        [["Graphics cleaning", [graphics]],
+         ["Text libraries", [libraries]],
+         ["Text standards and alignment", [standards]],
+         ["Colours", colours]].forEach(function (group, i) {
+            var box = el("details", "margin-bottom:8px; padding:8px 10px; border:1px solid rgba(255,255,255,0.12); border-radius:6px;");
+            box.open = (i === 0);
+            box.appendChild(el("summary", "cursor:pointer; font-size:12px; font-weight:600; color:#f1f5f9;", group[0]));
+            group[1].forEach(function (node) {
+                node.style.marginTop = "8px";
+                box.appendChild(node);
+            });
+            settings.appendChild(box);
         });
-        settings.appendChild(box);
-    });
 
-    $q("#loTabClean").textContent = "Home";
-    $q("#loTabDim").textContent = "Settings";
-}
+        // remove old button rows left inside the moved Settings blocks
+        // (runs after `colours` inputs have been moved out of `standards`)
+        [graphics, libraries, standards].forEach(function (node) {
+            var oldRows = node.querySelectorAll(".action-btn-row");
+            for (var k = 0; k < oldRows.length; k++) {
+                if (oldRows[k].parentNode) oldRows[k].parentNode.removeChild(oldRows[k]);
+            }
+        });
+
+        $q("#loTabClean").textContent = "Home";
+        $q("#loTabDim").textContent = "Settings";
+    }
 
     var panelRoot = document.getElementById("loPanelRoot") || document;
     organizeLayout(panelRoot);
