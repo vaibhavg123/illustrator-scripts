@@ -1,11 +1,12 @@
 #target illustrator
-// sh_text_clean.jsx - batched text sorter: only MOVES text to layers. Each run changes a limited number of texts; run until remaining = 0.
+// sh_text_clean.jsx - batched text sorter + partial match: only MOVES text to layers. Each run changes a limited number of texts; run until remaining = 0.
 (function () {
     var CFG = {
         BATCH_SIZE: 300,      // max texts changed per run
         MAX_SECONDS: 20,      // max time spent changing per run
         SHOW_ALERT: true,     // false once the panel repeats runs by itself
         MAX_LEN: 80,
+        PARTIAL_LAYER: "Partial Match",
         MAX_DIST: 120         // split label pairing distance (pt)
     };
     var STEP = "start";
@@ -42,6 +43,17 @@
     ];
     function any(list, s) { for (var i = 0; i < list.length; i++) if (list[i].test(s)) return true; return false; }
 
+    // whole-word match: "Seat" matches "Shower with Seat" but not "Seating"
+    function contains(text, word) {
+        var at = text.indexOf(word), edge = /[A-Z0-9]/;
+        while (at > -1) {
+            var before = text.charAt(at - 1), after = text.charAt(at + word.length);
+            if (!(edge.test(word.charAt(0)) && edge.test(before)) &&
+                !(edge.test(word.charAt(word.length - 1)) && edge.test(after))) return true;
+            at = text.indexOf(word, at + 1);
+        }
+        return false;
+    }
     function main() {
         if (!app.documents.length) return reply(false, "Open a document first.");
         var doc = app.activeDocument, T0 = new Date().getTime();
@@ -79,10 +91,23 @@
             LIB[ORDER[j]] = lib;
         }
 
+        // partial match keywords: "Seat"  or  "OPT. = Options"
+        var rules = [], plines = String(PAY.libraries.partial || "").split(/\r\n|\r|\n/);
+        for (i = 0; i < plines.length; i++) {
+            var pl = norm(plines[i]);
+            if (!pl || pl.charAt(0) === "#") continue;
+            var at = pl.indexOf("=");
+            var word = norm(at > -1 ? pl.substring(0, at) : pl).replace(/^"|"$/g, "").toUpperCase();
+            var dest = at > -1 ? norm(pl.substring(at + 1)).replace(/^"|"$/g, "") : "";
+            if (word) rules.push({ word: word, layer: dest || CFG.PARTIAL_LAYER });
+        }
+
         // ---------- read and match (changes nothing) ----------
         STEP = "reading text";
         var skip = {};
         skip[NAME.small] = skip[NAME.rooms] = skip[NAME.rooms2] = skip[NAME.ceiling] = true;
+
+        for (i = 0; i < rules.length; i++) skip[rules[i].layer] = true;
 
         var jobs = [], words2 = [], heights = [], buckets = {};
         function box(tf, s) { var r = tf.geometricBounds; return { tf: tf, s: s, l: r[0], t: r[1], r: r[2], b: r[3], used: false }; }
@@ -92,7 +117,7 @@
                 var tf = coll[i];
                 if (skip[tf.layer.name]) continue;
                 var raw = tf.contents;
-                if (!raw || raw.length > CFG.MAX_LEN) { jobs.push({ tf: tf }); continue; }
+                if (!raw || raw.length > CFG.MAX_LEN) { jobs.push({ tf: tf, s: norm(raw) }); continue; }
                 var s = norm(raw), u = "$" + s.toUpperCase(), target = null, hit = null;
                 for (j = 0; j < ORDER.length; j++) {
                     if (LIB[ORDER[j]].whole.hasOwnProperty(u)) { target = ORDER[j]; hit = LIB[target].whole[u]; break; }
@@ -117,7 +142,7 @@
                         bk[p.role].push(bx);
                     }
                 }
-                if (!bx) jobs.push({ tf: tf });
+                if (!bx) jobs.push({ tf: tf, s: s });
                 else jobs.push({ box: bx });
             } catch (err) {}
         }
@@ -158,7 +183,7 @@
         var paired = [];
         pair(heights, words2, function (h, w) { paired.push({ tf: h.tf, tf2: w.tf, target: "ceiling", text: clg(h.s + " " + w.s) }); });
         for (i = 0; i < words2.length; i++) if (!words2[i].used) paired.push({ tf: words2[i].tf, target: "ceiling", text: clg(words2[i].s) });
-        for (i = 0; i < heights.length; i++) if (!heights[i].used) jobs.push({ tf: heights[i].tf });
+        for (i = 0; i < heights.length; i++) if (!heights[i].used) jobs.push({ tf: heights[i].tf, s: heights[i].s });
         function makeSplit(bk) {
             return function (first, second) {
                 var text;
@@ -177,13 +202,21 @@
         for (i = 0; i < jobs.length; i++) {
             if (jobs[i].target) continue;
             if (!jobs[i].box) all.push(jobs[i]);
-            else if (!jobs[i].box.used) all.push({ tf: jobs[i].box.tf });
+            else if (!jobs[i].box.used) all.push({ tf: jobs[i].box.tf, s: jobs[i].box.s });
         }
-        var moves = [];   // move only: both halves of a split label, no edits
+        var moves = [], partial = 0;   // move only, no text edits
         for (i = 0; i < all.length; i++) {
-            if (!all[i].target) continue;
-            moves.push({ tf: all[i].tf, target: all[i].target });
-            if (all[i].tf2) moves.push({ tf: all[i].tf2, target: all[i].target });
+            var one = all[i];
+            if (one.target) {   // exact / pattern / split matches take priority
+                moves.push({ tf: one.tf, layer: NAME[one.target] });
+                if (one.tf2) moves.push({ tf: one.tf2, layer: NAME[one.target] });
+                continue;
+            }
+            if (!rules.length || one.tf.layer.name === NAME.dimensions) continue;
+            var upper = String(one.s).toUpperCase();
+            for (j = 0; j < rules.length; j++) {
+                if (contains(upper, rules[j].word)) { moves.push({ tf: one.tf, layer: rules[j].layer }); partial++; break; }
+            }
         }
         all = moves;
         var readTime = secs(T0);
@@ -244,7 +277,7 @@
                 try {
                     var item = job.tf, did = false, lk = item.locked;
                     if (lk) item.locked = false;
-                    var layer = getLayer(NAME[job.target]);
+                    var layer = getLayer(job.layer);
                     if (item.parent !== layer && !cropped(item)) {
                         item.move(layer, ElementPlacement.PLACEATEND);
                         did = true;
@@ -260,7 +293,7 @@
         }
         var summary = (remaining && changed ? "Batch done - run again. " : "Finished. ") +
             "Moved " + changed + ", failed " + failed + ", remaining " + remaining +
-            " of " + total + " texts | read " + readTime + "s, apply " + secs(start) + "s";
+            " of " + total + " texts, partial matches " + partial + " | read " + readTime + "s, apply " + secs(start) + "s";
         $.writeln(summary);
         return reply(true, summary, remaining, changed);
     }
