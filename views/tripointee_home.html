@@ -903,7 +903,7 @@
         var small = scope.querySelector("#loLibSmall");
         var ceiling = scope.querySelector("#loLibCeiling");
         var twoLines = scope.querySelector("#loLibTwoLines");
-        var partial = (scope.querySelector("#loLibPartial");
+        var partial = scope.querySelector("#loLibPartial");
         return {
             rooms: rooms ? String(rooms.value || "") : "",
             rooms2: rooms2 ? String(rooms2.value || "") : "",
@@ -1592,7 +1592,7 @@
             ]
         },
         {
-            title: "2. Format text",
+            title: "3. Format text",
             items: [
                 { jsx: "jsx/apply_standards.jsx", label: "Apply Standards" },
                 { jsx: "jsx/align_vertical.jsx", label: "Align Vertical" },
@@ -1600,7 +1600,7 @@
             ]
         },
         {
-            title: "3. Colour",
+            title: "4. Colour",
             items: [
                 { jsx: "jsx/apply_color.jsx", label: "Apply Option Color" },
                 { jsx: "jsx/apply_tint_fill.jsx", label: "Option Tint Fill" },
@@ -1611,7 +1611,7 @@
             ]
         },
         {
-            title: "4. Tools",
+            title: "5. Tools",
             items: [
                 { run: "jsx/Text_White_Background.jsx", label: "Text Background" },
                 { run: "jsx/add_artboard.jsx", label: "Add Artboard" },
