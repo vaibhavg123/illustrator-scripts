@@ -1433,10 +1433,9 @@
     // ------------------------------------------------------------------
     var ROOM_COLORS_STORE = "vgTools.roomColors.v1";
     var DEFAULT_ROOM_COLORS = [
-        { id: "porch",   name: "Porch",   hex: "#f7fce1" },
-        { id: "garage",  name: "Garage",  hex: "#ebebeb" },
-        { id: "bath",    name: "Bath Tub",    hex: "#d5eeea" },
-        { id: "closet", name: "Closet", hex: "#ebe9e3" } 
+        { id: "base",   name: "Base Floor",   hex: "#dbdcdd" },
+        { id: "garage",  name: "Garage/Porch",  hex: "#9e9e9e" },
+        { id: "bath",    name: "Kitchen/Bath",    hex: "#96bee2" }
     ];
 
     function normalizeRoomHex(hex) {
@@ -1575,11 +1574,11 @@
             title: "1. Clean plan",
             items: [
                 { jsx: "jsx/sh_graphic_clean.jsx", label: "Clean Graphics" },
-                { jsx: "jsx/sh_text_clean.jsx", label: "Clean Texts" },
-               // { jsx: "jsx/sh_text_step1.jsx", label: "Clean Texts" },
+              //  { jsx: "jsx/sh_text_clean.jsx", label: "Clean Texts" },
+                { jsx: "jsx/sh_text_step1.jsx", label: "Clean Texts" },
                 { jsx: "jsx/sort_text_layers.jsx", label: "Sort Text Layers" },
-                { jsx: "jsx/sh_text_step2.jsx", label: "Combine Split + Rename + Center" },
-                { run: "jsx/group_fixtures.jsx", label: "Group Fixtures" }
+                { jsx: "jsx/sh_text_step2.jsx", label: "Combine Split + Rename + Center" }
+                // { run: "jsx/group_fixtures.jsx", label: "Group Fixtures" }
             ]
         },
         {
@@ -1602,8 +1601,8 @@
         {
             title: "4. Colour",
             items: [
-                { jsx: "jsx/apply_color.jsx", label: "Apply Option Color" },
-                { jsx: "jsx/apply_tint_fill.jsx", label: "Option Tint Fill" },
+               // { jsx: "jsx/apply_color.jsx", label: "Apply Option Color" },
+              //  { jsx: "jsx/apply_tint_fill.jsx", label: "Option Tint Fill" },
                 { run: "jsx/CreateLayerFromText.jsx", label: "Create Layer From Text" },
                 { run: "jsx/MoveTextToTop.jsx", label: "Move in Layer" },
                 { heading: "Room colour palette" },
@@ -1613,15 +1612,15 @@
         {
             title: "5. Tools",
             items: [
-                { run: "jsx/Text_White_Background.jsx", label: "Text Background" },
-                { run: "jsx/add_artboard.jsx", label: "Add Artboard" },
-                { run: "jsx/FixDimensions.jsx", label: "Fix Dimensions" },
-                { run: "jsx/HideFillsTexts.jsx", label: "Hide Fill & Texts" },
-                { heading: "SVG Generate" },
-                { run: "jsx/RenameTexts.jsx", label: "Rename Texts" },
-                { run: "jsx/CleanLayers.jsx", label: "Clean Layer Names" },
-                { heading: "Export" },
-                { run: "jsx/export_pdfs.jsx", label: "Export Furnished / Unfurnished PDF" }
+              //  { run: "jsx/Text_White_Background.jsx", label: "Text Background" },
+              //  { run: "jsx/add_artboard.jsx", label: "Add Artboard" },
+              //  { run: "jsx/FixDimensions.jsx", label: "Fix Dimensions" },
+                { run: "jsx/HideFillsTexts.jsx", label: "Hide Fill & Texts" }
+              //  { heading: "SVG Generate" },
+               // { run: "jsx/RenameTexts.jsx", label: "Rename Texts" },
+              //  { run: "jsx/CleanLayers.jsx", label: "Clean Layer Names" },
+               // { heading: "Export" },
+              //  { run: "jsx/export_pdfs.jsx", label: "Export Furnished / Unfurnished PDF" }
             ]
         }
     ];
