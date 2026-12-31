@@ -15,6 +15,11 @@
       "html": "views/tripointee_home.html"
     },
     {
+      "id": "pacific_builder",
+      "label": "📐 Pacific Communities Builder",
+      "html": "views/pacific_builder.html"
+    },
+    {
       "id": "pu_floor_plan_cleaner",
       "label": "📐 Pulte Standards",
       "html": "views/pu_floor_plan_cleaner.html"
