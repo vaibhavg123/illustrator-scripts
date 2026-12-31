@@ -640,6 +640,11 @@
         "OPT. FIREPLACE = OPT. FIREPLACE"
     ];
 
+    var DEFAULT_PARTIAL_LIB = [
+        "Seat",
+        "OPT."
+    ];
+
     var DEFAULT_CEILING_LIB = [
         "CLG",
         "ceiling height",
@@ -853,16 +858,17 @@
 
         var partial = root.querySelector("#loLibPartial");
         if (partial) {
-            var PARTIAL_KEY = "vgTools.textLib.partial.v1", PARTIAL_DEFAULT = "Seat\nOPT.";
+            var PARTIAL_KEY = "vgTools.textLib.partial.v1";
             var showPartialCount = function () {
-                root.querySelector("#loLibPartialCount").textContent = countLibEntries(partial.value) + " entries";
+                var n = countLibEntries(partial.value);
+                root.querySelector("#loLibPartialCount").textContent = n + (n === 1 ? " entry" : " entries");
             };
-            var saved = storeGet(PARTIAL_KEY);
-            partial.value = saved !== null ? saved : PARTIAL_DEFAULT;
+            var savedPartial = storeGet(PARTIAL_KEY);
+            partial.value = savedPartial !== null ? savedPartial : DEFAULT_PARTIAL_LIB.join("\n");
             showPartialCount();
             partial.addEventListener("input", function () { storeSet(PARTIAL_KEY, partial.value); showPartialCount(); });
             if (resetBtn) resetBtn.addEventListener("click", function () {
-                partial.value = PARTIAL_DEFAULT;
+                partial.value = DEFAULT_PARTIAL_LIB.join("\n");
                 storeSet(PARTIAL_KEY, partial.value);
                 showPartialCount();
             });
@@ -1816,10 +1822,9 @@
     bindScaleCalculator(panelRoot);
     bindJsxButtons(panelRoot, function (btn, jsxPath) {
         var p = getStandardsPayload(panelRoot);
-        if (/(sh_text_(clean|step1|step2)|apply_standards|sort_text_layers|split_two_lines|move_partial_text)\.jsx$/i.test(String(jsxPath || ""))) {
+        if (/(1sh_text|2sh_join_split|3rename_sh_text|sh_text_(clean|step1|step2)|apply_standards|sort_text_layers|split_two_lines)\.jsx$/i.test(String(jsxPath || ""))) {
             p.libraries = getLibraryPayload(panelRoot);
         }
-        
         if (/sh_graphic_clean\.jsx$/i.test(String(jsxPath || ""))) {
             p.graphic = getGraphicPayload(panelRoot);
         }
