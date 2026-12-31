@@ -114,43 +114,38 @@
         return false;
     }
 
-    // Recursively set visibility on layers and sublayers
-    function setLayersVisibility(layersCollection, hideFurniture, layerErrors) {
-        for (var i = 0; i < layersCollection.length; i++) {
+    // Recursively delete matching furniture layers/sublayers from the exported document
+    function deleteFurnitureLayers(layersCollection, layerErrors) {
+        for (var i = layersCollection.length - 1; i >= 0; i--) {
             var lyr = layersCollection[i];
-            var wasLocked = false;
-            var unlocked = false;
 
-            try {
-                wasLocked = lyr.locked;
-                if (wasLocked) {
-                    lyr.locked = false;
-                }
-                unlocked = true;
-            } catch (lockErr) {
-                layerErrors.push("Could not unlock \"" + lyr.name + "\": " + lockErr.message);
-            }
-
-            var hideThis = hideFurniture && isFurnitureLayer(lyr.name);
-
-            try {
-                lyr.visible = !hideThis;
-            } catch (visErr) {
-                layerErrors.push("Could not update visibility of \"" + lyr.name + "\": " + visErr.message);
-            }
-
-            // Do not force sublayers visible inside a hidden furniture parent layer
-            if (!hideThis && lyr.layers && lyr.layers.length > 0) {
-                setLayersVisibility(lyr.layers, hideFurniture, layerErrors);
-            }
-
-            if (wasLocked && unlocked) {
+            if (isFurnitureLayer(lyr.name)) {
                 try {
-                    lyr.locked = true;
-                } catch (relockErr) {
-                    layerErrors.push("Could not re-lock \"" + lyr.name + "\": " + relockErr.message);
+                    if (lyr.locked) {
+                        lyr.locked = false;
+                    }
+                    lyr.remove();
+                } catch (delErr) {
+                    layerErrors.push("Could not delete furniture layer \"" + lyr.name + "\": " + delErr.message);
                 }
+            } else if (lyr.layers && lyr.layers.length > 0) {
+                deleteFurnitureLayers(lyr.layers, layerErrors);
             }
+        }
+    }
+
+    // Copy an already-saved PDF on disk to a second filename
+    function copyFileOverwrite(srcFile, destFile) {
+        if (!srcFile.exists) {
+            throw new Error("Source PDF was not found on disk: " + safeDecode(srcFile.name));
+        }
+        if (destFile.exists) {
+            if (!destFile.remove()) {
+                throw new Error("Could not replace existing file: " + safeDecode(destFile.name));
+            }
+        }
+        if (!srcFile.copy(destFile)) {
+            throw new Error("Failed to copy " + safeDecode(srcFile.name) + " to " + safeDecode(destFile.name));
         }
     }
 
@@ -203,40 +198,31 @@
 
         furnitureExists = hasFurnitureLayer(doc.layers);
 
-        // 1. Export <Name>.pdf with furniture visible (all layers ON)
+        // 1. Save <Name>.pdf once, then copy it to <Name>-Furnished.pdf
         currentPdfFile = pdfBaseFile;
         currentStep = "saving " + safeDecode(pdfBaseFile.name);
         needReopen = true;
-        setLayersVisibility(doc.layers, false, layerErrors);
         doc.saveAs(pdfBaseFile, getPdfOptions());
         savedFiles.push(safeDecode(pdfBaseFile.name));
 
-        // Close exported PDF without saving, then reopen untouched original .ai
         currentStep = "reopening " + aiFileName;
         closeTargetDoc(pdfBaseFile, aiFile);
         doc = app.open(aiFile);
         needReopen = false;
 
-        // 2. Export <Name>-Furnished.pdf with furniture visible (all layers ON)
         currentPdfFile = pdfFurnishedFile;
-        currentStep = "saving " + safeDecode(pdfFurnishedFile.name);
-        needReopen = true;
-        setLayersVisibility(doc.layers, false, layerErrors);
-        doc.saveAs(pdfFurnishedFile, getPdfOptions());
+        currentStep = "copying to " + safeDecode(pdfFurnishedFile.name);
+        copyFileOverwrite(pdfBaseFile, pdfFurnishedFile);
         savedFiles.push(safeDecode(pdfFurnishedFile.name));
 
-        // Close exported PDF without saving, then reopen untouched original .ai
-        currentStep = "reopening " + aiFileName;
-        closeTargetDoc(pdfFurnishedFile, aiFile);
-        doc = app.open(aiFile);
-        needReopen = false;
-
-        // 3. Export <Name>-Unfurnished.pdf without furniture when a furniture/furn layer exists
+        // 2. Export <Name>-Unfurnished.pdf by deleting matching furniture layers
         if (furnitureExists) {
             currentPdfFile = pdfUnfurnishedFile;
-            currentStep = "saving " + safeDecode(pdfUnfurnishedFile.name);
+            currentStep = "preparing unfurnished export for " + safeDecode(pdfUnfurnishedFile.name);
             needReopen = true;
-            setLayersVisibility(doc.layers, true, layerErrors);
+            deleteFurnitureLayers(doc.layers, layerErrors);
+
+            currentStep = "saving " + safeDecode(pdfUnfurnishedFile.name);
             doc.saveAs(pdfUnfurnishedFile, getPdfOptions());
             savedFiles.push(safeDecode(pdfUnfurnishedFile.name));
 
@@ -266,7 +252,7 @@
         if (savedFiles.length > 0) {
             errMsg += "\n\nAlready saved:\n\u2022 " + savedFiles.join("\n\u2022 ");
         }
-        if (currentStep.indexOf("saving ") === 0) {
+        if (currentStep.indexOf("saving ") === 0 || currentStep.indexOf("copying ") === 0) {
             errMsg += "\n\nTip: If that PDF is open in Acrobat or another viewer, close it and try again.";
         }
         alert(errMsg);
