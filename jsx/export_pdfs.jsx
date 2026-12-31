@@ -58,7 +58,7 @@
     if (!doc.saved) {
         var saveFirst = confirm(
             "This .ai file has unsaved changes.\n\n" +
-            "Click OK to save your .ai file first so both PDFs match and no edits are lost.\n" +
+            "Click OK to save your .ai file first so all PDFs match and no edits are lost.\n" +
             "Click Cancel to abort without exporting."
         );
         if (!saveFirst) {
@@ -76,14 +76,15 @@
     // Build output paths using URI-safe segments (handles spaces, %, #, Unicode, and root folders)
     var folderUri = String(folder.absoluteURI).replace(/\/+$/, "");
     var encodedBaseName = encodedName.replace(/\.ai$/i, "");
-    var pdfFurnishedFile = new File(folderUri + "/" + encodedBaseName + ".pdf");
+    var pdfBaseFile = new File(folderUri + "/" + encodedBaseName + ".pdf");
+    var pdfFurnishedFile = new File(folderUri + "/" + encodedBaseName + "-Furnished.pdf");
     var pdfUnfurnishedFile = new File(folderUri + "/" + encodedBaseName + "-Unfurnished.pdf");
 
     function getPdfOptions() {
         var opts = new PDFSaveOptions();
         opts.preserveEditability = true;    // Set false for smaller non-Illustrator PDFs
         opts.viewAfterSaving = false;       // Stop PDF viewer from interrupting the script
-        opts.saveMultipleArtboards = false; // Keep exact -Furnished / -Unfurnished filenames
+        opts.saveMultipleArtboards = false; // Keep exact base / -Furnished / -Unfurnished filenames
         return opts;
     }
 
@@ -176,22 +177,23 @@
             try {
                 if (samePath(new File(app.documents[i].fullName), aiFile)) {
                     app.activeDocument = app.documents[i];
-                    return;
+                    return app.documents[i];
                 }
             } catch (e) {
                 // Skip unsaved documents
             }
         }
         if (aiFile.exists) {
-            app.open(aiFile);
+            return app.open(aiFile);
         }
+        return null;
     }
 
     var origInteraction = app.userInteractionLevel;
     var savedFiles = [];
     var layerErrors = [];
     var currentStep = "preparing export";
-    var currentPdfFile = pdfFurnishedFile;
+    var currentPdfFile = pdfBaseFile;
     var exportError = null;
     var furnitureExists = false;
     var needReopen = false;
@@ -201,7 +203,21 @@
 
         furnitureExists = hasFurnitureLayer(doc.layers);
 
-        // 1. Export -Furnished.pdf with ALL layers turned ON
+        // 1. Export <Name>.pdf with furniture visible (all layers ON)
+        currentPdfFile = pdfBaseFile;
+        currentStep = "saving " + safeDecode(pdfBaseFile.name);
+        needReopen = true;
+        setLayersVisibility(doc.layers, false, layerErrors);
+        doc.saveAs(pdfBaseFile, getPdfOptions());
+        savedFiles.push(safeDecode(pdfBaseFile.name));
+
+        // Close exported PDF without saving, then reopen untouched original .ai
+        currentStep = "reopening " + aiFileName;
+        closeTargetDoc(pdfBaseFile, aiFile);
+        doc = app.open(aiFile);
+        needReopen = false;
+
+        // 2. Export <Name>-Furnished.pdf with furniture visible (all layers ON)
         currentPdfFile = pdfFurnishedFile;
         currentStep = "saving " + safeDecode(pdfFurnishedFile.name);
         needReopen = true;
@@ -215,7 +231,7 @@
         doc = app.open(aiFile);
         needReopen = false;
 
-        // 2. Export -Unfurnished.pdf only if a furniture/furn layer exists
+        // 3. Export <Name>-Unfurnished.pdf without furniture when a furniture/furn layer exists
         if (furnitureExists) {
             currentPdfFile = pdfUnfurnishedFile;
             currentStep = "saving " + safeDecode(pdfUnfurnishedFile.name);
@@ -227,7 +243,7 @@
             // Close exported PDF without saving, then reopen untouched original .ai
             currentStep = "reopening " + aiFileName;
             closeTargetDoc(pdfUnfurnishedFile, aiFile);
-            app.open(aiFile);
+            doc = app.open(aiFile);
             needReopen = false;
         }
     } catch (err) {
