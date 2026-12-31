@@ -76,7 +76,7 @@
     // Build output paths using URI-safe segments (handles spaces, %, #, Unicode, and root folders)
     var folderUri = String(folder.absoluteURI).replace(/\/+$/, "");
     var encodedBaseName = encodedName.replace(/\.ai$/i, "");
-    var pdfFurnishedFile = new File(folderUri + "/" + encodedBaseName + "-Furnished.pdf");
+    var pdfFurnishedFile = new File(folderUri + "/" + encodedBaseName + ".pdf");
     var pdfUnfurnishedFile = new File(folderUri + "/" + encodedBaseName + "-Unfurnished.pdf");
 
     function getPdfOptions() {
