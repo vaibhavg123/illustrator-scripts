@@ -48,11 +48,18 @@
         /^(?:[A-Z0-9.\-\s]+\/\s*)?(?:SLOPE\s+TO\s+)?\d+(\.\d+)?\s*'\s*(-\s*\d+\s*"?)?\s*(CEILING|CLG)\.?$/i
     ];
     var HEIGHT = /^\d+(\.\d+)?\s*'$/, WORD = /^(CEILING|CLG)\.?$/i;
-    var DIMS = [
-        /^\d+(\.\d+)?\s*'?\s*(-\s*\d+(\s+\d+\/\d+)?\s*"?)?\s*[X\u00D7]\s*\d+(\.\d+)?\s*'?\s*(-\s*\d+(\s+\d+\/\d+)?\s*"?)?$/i,
-        /^\d+\s*'\s*-\s*\d+(\s+\d+\/\d+)?\s*"?$/,
-        /^\d+(\.\d+)?\s*(m|mm|cm)?\s*[X\u00D7]\s*\d+(\.\d+)?\s*(m|mm|cm)$/i
-    ];
+    // Dimensions are checked in small pieces: one big pattern took minutes on texts like "2x6 wall"
+    var SIDE = /^\d+(\.\d+)? ?'?( ?- ?\d+( \d+\/\d+)? ?"?)?$/;        // one side of  12'-6" x 10'
+    var FEET_IN = /^\d+ ?' ?- ?\d+( \d+\/\d+)? ?"?$/;                    // 9'-0"
+    var METRIC_A = /^\d+(\.\d+)? ?(m|mm|cm)?$/i, METRIC_B = /^\d+(\.\d+)? ?(m|mm|cm)$/i;
+    function isDim(s) {   // s is already normalised (single spaces, trimmed)
+        if (!/^\d/.test(s) || !/[\d'"m]$/i.test(s)) return false;   // rejects "2x6 wall" at once
+        var p = s.split(/[x\u00D7]/i);
+        if (p.length === 1) return FEET_IN.test(s);
+        if (p.length !== 2) return false;
+        var l = p[0].replace(/ $/, ""), r = p[1].replace(/^ /, "");
+        return (SIDE.test(l) && SIDE.test(r)) || (METRIC_A.test(l) && METRIC_B.test(r));
+    }
     function any(list, s) { for (var i = 0; i < list.length; i++) if (list[i].test(s)) return true; return false; }
 
     // whole-word match: "Seat" matches "Shower with Seat" but not "Seating"
@@ -148,10 +155,10 @@
                 for (j = 0; j < ORDER.length; j++) {
                     if (LIB[ORDER[j]].whole.hasOwnProperty(u)) { target = ORDER[j]; hit = LIB[target].whole[u]; break; }
                 }
-                if (!target && any(CEIL, s)) target = "ceiling";
+                if (!target && /(CEILING|CLG)\.?$/i.test(s) && any(CEIL, s)) target = "ceiling";
                 if (!target && WORD.test(s)) { words2.push(box(tf, s)); continue; }
                 if (!target && HEIGHT.test(s)) { heights.push(box(tf, s)); continue; }
-                if (!target && any(DIMS, s)) target = "dimensions";
+                if (!target && isDim(s)) target = "dimensions";
                 if (target) {
                     var text = hit && hit.rep ? styled(s, hit.rep) : (target === "ceiling" ? clg(raw) : raw);
                     jobs.push({ tf: tf, target: target, text: text !== raw ? text : null });
