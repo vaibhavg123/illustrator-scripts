@@ -20,6 +20,11 @@
       "html": "views/pacific_builder.html"
     },
     {
+      "id": "pacesetter",
+      "label": "📐 Pacesetter",
+      "html": "views/pacesetter.html"
+    },
+    {
       "id": "pu_floor_plan_cleaner",
       "label": "📐 Pulte Standards",
       "html": "views/pu_floor_plan_cleaner.html"
