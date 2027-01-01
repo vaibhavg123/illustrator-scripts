@@ -1,15 +1,27 @@
 #target illustrator
-// sh_text_clean.jsx - batched text sorter + partial match: only MOVES text to layers. Each run changes a limited number of texts; run until remaining = 0.
+// jsx/1sh_text.jsx - batched text sorter + partial match: only MOVES text to layers. Each run changes a limited number of texts; run until remaining = 0.
 (function () {
     var CFG = {
         BATCH_SIZE: 300,      // max texts changed per run
         MAX_SECONDS: 20,      // max time spent changing per run
-        SHOW_ALERT: true,     // false once the panel repeats runs by itself
+        SHOW_ALERT: false,    // true = also show a pop-up after each run
+        LOG: true,            // timing log: Desktop/vg_log.txt
         MAX_LEN: 80,
         PARTIAL_LAYER: "Partial Match",
         MAX_DIST: 120         // split label pairing distance (pt)
     };
     var STEP = "start";
+    var T_START = new Date().getTime();
+    function mark(text) {   // written at once, so it survives a freeze
+        if (!CFG.LOG) return;
+        try {
+            var f = new File(Folder.desktop + "/vg_log.txt");
+            f.open("a");
+            f.writeln(new Date().toTimeString().substr(0, 8) + "  +" + ((new Date().getTime() - T_START) / 1000).toFixed(1) + "s  " + text);
+            f.close();
+        } catch (e) {}
+    }
+    mark("script started");
 
     function esc(s) { return String(s).replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/[\r\n]+/g, " "); }
     function reply(ok, text, remaining, progressed) {
@@ -104,20 +116,22 @@
 
         // ---------- read and match (changes nothing) ----------
         STEP = "reading text";
+        mark("reading text");
         var skip = {};
         skip[NAME.small] = skip[NAME.rooms] = skip[NAME.rooms2] = skip[NAME.ceiling] = true;
 
         for (i = 0; i < rules.length; i++) skip[rules[i].layer] = true;
 
-        var jobs = [], words2 = [], heights = [], buckets = {};
+        var jobs = [], words2 = [], heights = [], buckets = {}, empty = 0;
         function box(tf, s) { var r = tf.geometricBounds; return { tf: tf, s: s, l: r[0], t: r[1], r: r[2], b: r[3], used: false }; }
         var coll = doc.textFrames, total = coll.length;
         for (i = 0; i < total; i++) {
             try {
                 var tf = coll[i];
-                if (skip[tf.layer.name]) continue;
                 var raw = tf.contents;
-                if (!raw || raw.length > CFG.MAX_LEN) { jobs.push({ tf: tf, s: norm(raw) }); continue; }
+                if (!raw || !/[^\s\u0003\u2028\u2029]/.test(raw)) { empty++; continue; }   // empty <Type>
+                if (skip[tf.layer.name]) continue;
+                if (raw.length > CFG.MAX_LEN) { jobs.push({ tf: tf, s: norm(raw) }); continue; }
                 var s = norm(raw), u = "$" + s.toUpperCase(), target = null, hit = null;
                 for (j = 0; j < ORDER.length; j++) {
                     if (LIB[ORDER[j]].whole.hasOwnProperty(u)) { target = ORDER[j]; hit = LIB[target].whole[u]; break; }
@@ -223,6 +237,7 @@
 
         // ---------- apply, one complete job at a time, until the batch is full ----------
         STEP = "applying";
+        mark("moving " + all.length + " texts");
         var states = [], layers = {};
         function unlock(set) {
             for (var n = 0; n < set.length; n++) {
@@ -274,6 +289,7 @@
                     break;
                 }
                 var job = all[i];
+                if (i % 25 === 0) mark("move " + i);
                 try {
                     var item = job.tf, did = false, lk = item.locked;
                     if (lk) item.locked = false;
@@ -293,8 +309,9 @@
         }
         var summary = (remaining && changed ? "Batch done - run again. " : "Finished. ") +
             "Moved " + changed + ", failed " + failed + ", remaining " + remaining +
-            " of " + total + " texts, partial matches " + partial + " | read " + readTime + "s, apply " + secs(start) + "s";
+            " of " + total + " texts, empty skipped " + empty + ", partial matches " + partial + " | read " + readTime + "s, apply " + secs(start) + "s";
         $.writeln(summary);
+        mark(summary);
         return reply(true, summary, remaining, changed);
     }
 
