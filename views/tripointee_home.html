@@ -2998,7 +2998,7 @@
     bindScaleCalculator(panelRoot);
     bindJsxButtons(panelRoot, function (btn, jsxPath) {
         var p = getStandardsPayload(panelRoot);
-        if (/(1sh_text|2sh_join_split|3rename_sh_text|sh_text_(clean|step1|step2)|apply_standards|sort_text_layers|split_two_lines)\.jsx$/i.test(String(jsxPath || ""))) {
+        if (/(1sh_text|2sh_join_split|3sh_rename_text|sh_text_(clean|step1|step2)|apply_standards|sort_text_layers|split_two_lines)\.jsx$/i.test(String(jsxPath || ""))) {
             p.libraries = getLibraryPayload(panelRoot);
         }
         if (/sh_graphic_clean\.jsx$/i.test(String(jsxPath || ""))) {
