@@ -2054,8 +2054,8 @@
             gTextTitle.className = "lo-ic-title";
             gText.appendChild(gTextTitle);
             gText.appendChild(makeCheckbox("loIcApplyText", "Apply Text Fill", DEFAULT_IND_COLORS.applyText));
-            gText.appendChild(makeHexRow("loIcTextHexRow", "loIcTextHex", "text", "Text Hex", DEFAULT_IND_COLORS.textHex));
             gText.appendChild(makeCheckbox("loIcClearTextStroke", "No Text Stroke", DEFAULT_IND_COLORS.clearTextStroke));
+            gText.appendChild(makeHexRow("loIcTextHexRow", "loIcTextHex", "text", "Text Hex", DEFAULT_IND_COLORS.textHex));
             box.appendChild(gText);
 
             var gFill = el("div", "");
@@ -2073,6 +2073,7 @@
             gLineTitle.className = "lo-ic-title";
             gLine.appendChild(gLineTitle);
             gLine.appendChild(makeCheckbox("loIcApplyLine", "Apply Line", DEFAULT_IND_COLORS.applyLine));
+            gLine.appendChild(makeCheckbox("loIcRoundCapJoin", "Round Cap/Join", DEFAULT_IND_COLORS.roundCapJoin));
             gLine.appendChild(makeHexRow("loIcLineHexRow", "loIcLineHex", "line", "Line Hex", DEFAULT_IND_COLORS.lineHex));
 
             var wRow = el("div", "");
@@ -2090,8 +2091,7 @@
             wRow.appendChild(wLbl);
             wRow.appendChild(wInp);
             gLine.appendChild(wRow);
-
-            gLine.appendChild(makeCheckbox("loIcRoundCapJoin", "Round Cap/Join", DEFAULT_IND_COLORS.roundCapJoin));
+            
             box.appendChild(gLine);
 
             var resetRow = el("div", "display:flex; gap:6px; margin-top:2px;");
