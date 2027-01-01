@@ -5,9 +5,15 @@
         return String(str)
             .replace(/\\/g, "\\\\")
             .replace(/"/g, '\\"')
+            .replace(/\b/g, "\\b")
+            .replace(/\f/g, "\\f")
             .replace(/\r/g, "\\r")
             .replace(/\n/g, "\\n")
-            .replace(/\t/g, "\\t");
+            .replace(/\t/g, "\\t")
+            .replace(/[\x00-\x1F]/g, function (ch) {
+                var hex = ch.charCodeAt(0).toString(16);
+                return "\\u" + ("0000" + hex).slice(-4);
+            });
     }
 
     function buildJsonResult(ok, msg, logArr) {
@@ -22,22 +28,46 @@
             ',"log":[' + parts.join(",") + ']}';
     }
 
+    function trimStr(val) {
+        return String(val === undefined || val === null ? "" : val).replace(/^\s+|\s+$/g, "");
+    }
+
     function parseJsonObject(raw) {
-        if (!raw) return null;
-        if (typeof raw === "object") return raw;
-        if (typeof raw !== "string") return null;
-        var s = raw.replace(/^\s+|\s+$/g, "");
-        if (!s) return null;
-        try {
-            if (typeof JSON !== "undefined" && typeof JSON.parse === "function") {
-                var parsed = JSON.parse(s);
-                return (parsed && typeof parsed === "object") ? parsed : null;
+        var cur = raw;
+        for (var attempt = 0; attempt < 2; attempt++) {
+            if (!cur) return null;
+            if (typeof cur === "object") return cur;
+            if (typeof cur !== "string") return null;
+
+            var s = trimStr(cur);
+            if (!s) return null;
+
+            var parsed = null;
+            var ok = false;
+
+            try {
+                if (typeof JSON !== "undefined" && typeof JSON.parse === "function") {
+                    parsed = JSON.parse(s);
+                    ok = true;
+                }
+            } catch (e1) {}
+
+            if (!ok) {
+                try {
+                    parsed = eval("(" + s + ")");
+                    ok = true;
+                } catch (e2) {
+                    return null;
+                }
             }
-        } catch (e1) {}
-        try {
-            var evaled = eval("(" + s + ")");
-            return (evaled && typeof evaled === "object") ? evaled : null;
-        } catch (e2) {}
+
+            if (parsed && typeof parsed === "object") return parsed;
+            if (typeof parsed === "string") {
+                cur = parsed;
+                continue;
+            }
+            return null;
+        }
         return null;
     }
 
@@ -53,7 +83,7 @@
             return { cfg: live, source: "Settings tab (live inputs)" };
         }
 
-        // 2. Fallback to current VG_PAYLOAD.individualColors pushed by panel button click
+        // 2. Fallback to VG_PAYLOAD.individualColors pushed by panel button click
         var payload = readPanelPayload();
         if (payload && payload.individualColors) {
             var fromPayload = parseJsonObject(payload.individualColors);
@@ -67,17 +97,18 @@
 
     function mergeObjects(base, overrides) {
         var out = {};
+        var hasOwn = Object.prototype.hasOwnProperty;
         var k;
         if (base && typeof base === "object") {
             for (k in base) {
-                if (base.hasOwnProperty(k)) {
+                if (hasOwn.call(base, k)) {
                     out[k] = base[k];
                 }
             }
         }
         if (overrides && typeof overrides === "object") {
             for (k in overrides) {
-                if (overrides.hasOwnProperty(k) && overrides[k] !== undefined) {
+                if (hasOwn.call(overrides, k) && overrides[k] !== undefined) {
                     out[k] = overrides[k];
                 }
             }
@@ -86,9 +117,7 @@
     }
 
     function normalizeHex(hex) {
-        var clean = String(hex === undefined || hex === null ? "" : hex)
-            .replace(/^\s+|\s+$/g, "")
-            .replace(/^#/, "");
+        var clean = trimStr(hex).replace(/^#/, "");
         if (/^[0-9A-Fa-f]{3}$/.test(clean)) {
             clean =
                 clean.charAt(0) + clean.charAt(0) +
@@ -96,7 +125,7 @@
                 clean.charAt(2) + clean.charAt(2);
         }
         if (!/^[0-9A-Fa-f]{6}$/.test(clean)) {
-            throw new Error("Invalid hex color in Settings tab: " + hex);
+            throw new Error("Invalid 6-digit hex color in Settings tab: " + hex);
         }
         return "#" + clean.toUpperCase();
     }
@@ -112,10 +141,22 @@
     }
 
     function requireBool(cfg, key) {
-        if (typeof cfg[key] !== "boolean") {
-            throw new Error("Missing setting '" + key + "'. Open the panel Settings tab and check Individual RGB colors.");
+        var v = cfg[key];
+        if (typeof v === "boolean") return v;
+        if (typeof v === "string") {
+            var s = trimStr(v).toLowerCase();
+            if (s === "true") return true;
+            if (s === "false") return false;
         }
-        return cfg[key];
+        throw new Error("Missing or invalid setting '" + key + "'. Open the panel Settings tab and check Individual RGB colors.");
+    }
+
+    function isLockedOrHidden(item) {
+        try {
+            return !!(item.locked || item.hidden);
+        } catch (e) {
+            return false;
+        }
     }
 
     function isSinglePageItem(obj) {
@@ -134,8 +175,8 @@
     /**
      * Universal function to apply Individual RGB Colors from panel Settings tab inputs.
      *
-     * @param {Array|PageItem|PageItems} [targets]         Optional items; defaults to doc.selection.
-     * @param {Object}                   [overrideOptions] Optional partial overrides merged over Settings values.
+     * @param {Array|PageItem|PageItems|TextRange} [targets]         Optional items; defaults to doc.selection.
+     * @param {Object}                             [overrideOptions] Optional partial overrides merged over Settings values.
      * @returns {{ok:boolean, message:string, error?:string, log:string[], stats:Object|null}}
      */
     function applyIndividualColors(targets, overrideOptions) {
@@ -144,19 +185,30 @@
         }
 
         var doc = app.activeDocument;
-        var items = null;
+        var rawTargets = targets ? targets : doc.selection;
+        var items = [];
+        var activeTextRange = null;
 
-        if (!targets) {
-            items = doc.selection;
-            if (!items || items.length === 0) {
-                return failResult("Please select at least one graphic or text object.");
+        if (!rawTargets) {
+            return failResult("Please select at least one graphic or text object.");
+        } else if (rawTargets.typename === "TextRange") {
+            if (!rawTargets.characters || rawTargets.characters.length === 0) {
+                return failResult("Please select text characters or at least one graphic or text object.");
             }
-        } else if (isSinglePageItem(targets)) {
-            items = [targets];
-        } else if (typeof targets.length === "number") {
-            items = targets;
+            activeTextRange = rawTargets;
+        } else if (isSinglePageItem(rawTargets)) {
+            items.push(rawTargets);
+        } else if (typeof rawTargets.length === "number") {
+            if (rawTargets.length === 0) {
+                return failResult(targets ? "No target objects provided." : "Please select at least one graphic or text object.");
+            }
+            for (var s = 0; s < rawTargets.length; s++) {
+                if (rawTargets[s]) {
+                    items.push(rawTargets[s]);
+                }
+            }
             if (items.length === 0) {
-                return failResult("No target objects provided.");
+                return failResult("Please select at least one graphic or text object.");
             }
         } else {
             return failResult("Invalid target passed to VG_applyIndividualColors.");
@@ -195,13 +247,16 @@
             }
             if (doLine) {
                 lineColorPack = makeRGBColor(cfg.lineHex);
-                var rawWeight = cfg.strokeWeight;
-                if (rawWeight === undefined || rawWeight === null || String(rawWeight).replace(/\s+/g, "") === "") {
+                var weightStr = trimStr(cfg.strokeWeight);
+                if (!weightStr) {
                     throw new Error("Missing stroke weight in Settings tab.");
                 }
-                strokeWeightVal = parseFloat(String(rawWeight));
-                if (isNaN(strokeWeightVal) || strokeWeightVal < 0) {
-                    throw new Error("Invalid stroke weight in Settings tab: " + rawWeight);
+                if (!/^(\d+\.?\d*|\.\d+)$/.test(weightStr)) {
+                    throw new Error("Invalid stroke weight in Settings tab: " + cfg.strokeWeight);
+                }
+                strokeWeightVal = parseFloat(weightStr);
+                if (isNaN(strokeWeightVal) || !isFinite(strokeWeightVal) || strokeWeightVal < 0) {
+                    throw new Error("Invalid stroke weight in Settings tab: " + cfg.strokeWeight);
                 }
             }
         } catch (cfgErr) {
@@ -230,14 +285,20 @@
         }
 
         function stylePathItem(item) {
-            if (!item || item.locked || item.hidden) return;
+            if (!item) return;
+            if (isLockedOrHidden(item)) {
+                stats.skipped++;
+                return;
+            }
 
             if (item.typename === "PathItem") {
                 if (!item.closed) {
+                    // Open path -> treat as a line (no fill)
                     if (doLine) {
                         applyLineOnlyToPath(item);
                     }
                 } else {
+                    // Closed path -> treat as a shape (fill only)
                     if (doFill) {
                         applyFillOnlyToPath(item);
                     }
@@ -259,12 +320,9 @@
             }
         }
 
-        function styleTextItem(textFrame) {
-            var range = textFrame.textRange;
+        function styleTextRange(range) {
             if (!range) return;
-
             applyToCharacterAttributes(range.characterAttributes);
-
             if (range.characters && range.characters.length > 0) {
                 for (var c = 0; c < range.characters.length; c++) {
                     applyToCharacterAttributes(range.characters[c].characterAttributes);
@@ -273,9 +331,13 @@
             stats.text++;
         }
 
+        function styleTextItem(textFrame) {
+            styleTextRange(textFrame.textRange);
+        }
+
         function processItem(item) {
             if (!item) return;
-            if (item.locked || item.hidden) {
+            if (isLockedOrHidden(item)) {
                 stats.skipped++;
                 return;
             }
@@ -292,8 +354,12 @@
         }
 
         try {
-            for (var i = 0; i < items.length; i++) {
-                processItem(items[i]);
+            if (activeTextRange) {
+                styleTextRange(activeTextRange);
+            } else {
+                for (var i = 0; i < items.length; i++) {
+                    processItem(items[i]);
+                }
             }
             app.redraw();
         } catch (runErr) {
