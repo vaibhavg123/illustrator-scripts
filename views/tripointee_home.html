@@ -53,6 +53,15 @@
         border: 1px solid rgba(255,255,255,0.16); border-radius: 4px;
     }
     .lo-rc-set-input.is-invalid { border-color: #f87171 !important; }
+    /* individual RGB colors (Settings) */
+    .lo-ic-group {
+        display: flex; flex-direction: column; gap: 6px; padding: 8px;
+        background: rgba(0,0,0,0.18); border: 1px solid rgba(255,255,255,0.08); border-radius: 6px;
+    }
+    .lo-ic-title { font-size: 11px; font-weight: 600; color: #cbd5e1; }
+    .lo-ic-hex-row { display: grid; grid-template-columns: 20px 1fr 82px; gap: 8px; align-items: center; }
+    .lo-ic-weight-row { display: grid; grid-template-columns: 1fr 82px; gap: 8px; align-items: center; }
+    .lo-ic-check { display: flex; align-items: center; gap: 6px; font-size: 11px; color: #cbd5e1; cursor: pointer; }
 </style>
 <div id="loPanelRoot" class="custom-card">
     <div id="loTabBar" style="display:flex; gap:4px; margin-bottom:10px; border-bottom:1px solid rgba(255,255,255,0.12); padding-bottom:6px;">
@@ -735,6 +744,16 @@
         return cleaned;
     }
 
+    function escapeExtendScriptString(str) {
+        return String(str)
+            .replace(/\\/g, "\\\\")
+            .replace(/'/g, "\\'")
+            .replace(/\r/g, "\\r")
+            .replace(/\n/g, "\\n")
+            .replace(/\u2028/g, "\\u2028")
+            .replace(/\u2029/g, "\\u2029");
+    }
+
     function getVerticalSpacingValue(root, fallback) {
         var def = (typeof fallback === "number" && isFinite(fallback)) ? fallback : 0;
         var scope = root || document;
@@ -1287,24 +1306,26 @@
         var json = "";
         try { json = JSON.stringify(payload); } catch (e) { json = "{}"; }
 
-        var esc = json
-            .replace(/\\/g, "\\\\")
-            .replace(/'/g, "\\'")
-            .replace(/\r/g, "\\r")
-            .replace(/\n/g, "\\n")
-            .replace(/\u2028/g, "\\u2028")
-            .replace(/\u2029/g, "\\u2029");
+        var esc = escapeExtendScriptString(json);
 
         var sp = Number(payload && payload.verticalSpacingPt);
         if (!isFinite(sp)) sp = 0;
         var rad = Number(payload && payload.nearbyRadiusPt);
         if (!isFinite(rad) || rad <= 0) rad = 60;
 
+        var icCode = "";
+        if (payload && payload.individualColors) {
+            try {
+                icCode = "$.global.VG_INDIVIDUAL_COLORS='" + escapeExtendScriptString(JSON.stringify(payload.individualColors)) + "';";
+            } catch (e) {}
+        }
+
         var code =
             "$.global.VG_PAYLOAD='" + esc + "';" +
             "$.global.panelPayload=$.global.VG_PAYLOAD;" +
             "$.global.vgPayload=$.global.VG_PAYLOAD;" +
             "$.global.scriptPayload=$.global.VG_PAYLOAD;" +
+            icCode +
             "$.global.verticalSpacingPt=" + sp + ";" +
             "$.global.spacingPt=" + sp + ";" +
             "$.global.nearbyRadiusPt=" + rad + ";" +
@@ -1565,6 +1586,233 @@
     }
 
     // ------------------------------------------------------------------
+    // Individual RGB Colors settings (input boxes in Settings tab).
+    // Stored in localStorage; synced to Illustrator in memory only.
+    // ------------------------------------------------------------------
+    var IND_COLORS_STORE = "vgTools.individualColors.v1";
+    var DEFAULT_IND_COLORS = {
+        applyText: true,
+        textHex: "#bed344",
+        clearTextStroke: true,
+        applyFill: true,
+        fillHex: "#545454",
+        applyLine: true,
+        lineHex: "#000000",
+        strokeWeight: 0.5,
+        roundCapJoin: true
+    };
+
+    function loadIndividualColors() {
+        var saved = null;
+        try { saved = JSON.parse(storeGet(IND_COLORS_STORE) || "null"); } catch (e) { saved = null; }
+        var cfg = Object.assign({}, DEFAULT_IND_COLORS);
+        if (saved && typeof saved === "object") {
+            if (typeof saved.applyText === "boolean") cfg.applyText = saved.applyText;
+            if (typeof saved.clearTextStroke === "boolean") cfg.clearTextStroke = saved.clearTextStroke;
+            if (typeof saved.applyFill === "boolean") cfg.applyFill = saved.applyFill;
+            if (typeof saved.applyLine === "boolean") cfg.applyLine = saved.applyLine;
+            if (typeof saved.roundCapJoin === "boolean") cfg.roundCapJoin = saved.roundCapJoin;
+            cfg.textHex = normalizeRoomHex(saved.textHex) || DEFAULT_IND_COLORS.textHex;
+            cfg.fillHex = normalizeRoomHex(saved.fillHex) || DEFAULT_IND_COLORS.fillHex;
+            cfg.lineHex = normalizeRoomHex(saved.lineHex) || DEFAULT_IND_COLORS.lineHex;
+            var w = parseFloat(saved.strokeWeight);
+            if (isFinite(w) && w >= 0) cfg.strokeWeight = w;
+        }
+        return cfg;
+    }
+
+    function getIndividualColorsPayload(root) {
+        var scope = root || document;
+        var wrap = scope.querySelector("#loIndColorSettings");
+        if (!wrap) return loadIndividualColors();
+
+        function readChk(id, fallback) {
+            var el = wrap.querySelector("#" + id);
+            return el ? !!el.checked : !!fallback;
+        }
+        function readVal(id, fallback) {
+            var el = wrap.querySelector("#" + id);
+            return el ? String(el.value || "").trim() : String(fallback);
+        }
+
+        return {
+            applyText: readChk("loIcApplyText", DEFAULT_IND_COLORS.applyText),
+            textHex: readVal("loIcTextHex", DEFAULT_IND_COLORS.textHex),
+            clearTextStroke: readChk("loIcClearTextStroke", DEFAULT_IND_COLORS.clearTextStroke),
+            applyFill: readChk("loIcApplyFill", DEFAULT_IND_COLORS.applyFill),
+            fillHex: readVal("loIcFillHex", DEFAULT_IND_COLORS.fillHex),
+            applyLine: readChk("loIcApplyLine", DEFAULT_IND_COLORS.applyLine),
+            lineHex: readVal("loIcLineHex", DEFAULT_IND_COLORS.lineHex),
+            strokeWeight: readVal("loIcStrokeWeight", DEFAULT_IND_COLORS.strokeWeight),
+            roundCapJoin: readChk("loIcRoundCapJoin", DEFAULT_IND_COLORS.roundCapJoin)
+        };
+    }
+
+    function syncIndividualColorsToHost(cfg) {
+        try {
+            var cep = window.__adobe_cep__;
+            if (!cep || typeof cep.evalScript !== "function") return;
+            var esc = escapeExtendScriptString(JSON.stringify(cfg));
+            cep.evalScript("$.global.VG_INDIVIDUAL_COLORS='" + esc + "';'ok';", function () {});
+        } catch (e) {}
+    }
+
+    function saveIndividualColors(cfg) {
+        storeSet(IND_COLORS_STORE, JSON.stringify(cfg));
+        syncIndividualColorsToHost(cfg);
+    }
+
+    function bindIndividualColors(container) {
+        var root = container || document;
+        var wrap = root.querySelector("#loIndColorSettings");
+        if (!wrap || wrap.dataset.icBound === "true") return;
+        wrap.dataset.icBound = "true";
+
+        var cfg = loadIndividualColors();
+
+        var cbApplyText = wrap.querySelector("#loIcApplyText");
+        var inpTextHex = wrap.querySelector("#loIcTextHex");
+        var swText = wrap.querySelector('[data-ic-swatch="text"]');
+        var cbClearTextStroke = wrap.querySelector("#loIcClearTextStroke");
+
+        var cbApplyFill = wrap.querySelector("#loIcApplyFill");
+        var inpFillHex = wrap.querySelector("#loIcFillHex");
+        var swFill = wrap.querySelector('[data-ic-swatch="fill"]');
+
+        var cbApplyLine = wrap.querySelector("#loIcApplyLine");
+        var inpLineHex = wrap.querySelector("#loIcLineHex");
+        var swLine = wrap.querySelector('[data-ic-swatch="line"]');
+        var inpWeight = wrap.querySelector("#loIcStrokeWeight");
+        var cbRound = wrap.querySelector("#loIcRoundCapJoin");
+        var resetBtn = wrap.querySelector("#loIcReset");
+
+        function syncSwatch(sw, hex) {
+            if (!sw) return;
+            sw.style.backgroundColor = hex;
+            sw.title = hex.toUpperCase();
+        }
+
+        function syncDependents() {
+            var tRow = wrap.querySelector("#loIcTextHexRow");
+            var fRow = wrap.querySelector("#loIcFillHexRow");
+            var lHexRow = wrap.querySelector("#loIcLineHexRow");
+            var lWeightRow = wrap.querySelector("#loIcLineWeightRow");
+            var lRoundLbl = cbRound ? cbRound.parentElement : null;
+
+            if (inpTextHex) inpTextHex.disabled = !cfg.applyText;
+            if (tRow) tRow.style.opacity = cfg.applyText ? "1" : "0.45";
+
+            if (inpFillHex) inpFillHex.disabled = !cfg.applyFill;
+            if (fRow) fRow.style.opacity = cfg.applyFill ? "1" : "0.45";
+
+            if (inpLineHex) inpLineHex.disabled = !cfg.applyLine;
+            if (inpWeight) inpWeight.disabled = !cfg.applyLine;
+            if (cbRound) cbRound.disabled = !cfg.applyLine;
+            if (lHexRow) lHexRow.style.opacity = cfg.applyLine ? "1" : "0.45";
+            if (lWeightRow) lWeightRow.style.opacity = cfg.applyLine ? "1" : "0.45";
+            if (lRoundLbl) lRoundLbl.style.opacity = cfg.applyLine ? "1" : "0.45";
+        }
+
+        function applyCfgToUi() {
+            cbApplyText.checked = cfg.applyText;
+            inpTextHex.value = cfg.textHex;
+            inpTextHex.classList.remove("is-invalid");
+            syncSwatch(swText, cfg.textHex);
+            cbClearTextStroke.checked = cfg.clearTextStroke;
+
+            cbApplyFill.checked = cfg.applyFill;
+            inpFillHex.value = cfg.fillHex;
+            inpFillHex.classList.remove("is-invalid");
+            syncSwatch(swFill, cfg.fillHex);
+
+            cbApplyLine.checked = cfg.applyLine;
+            inpLineHex.value = cfg.lineHex;
+            inpLineHex.classList.remove("is-invalid");
+            syncSwatch(swLine, cfg.lineHex);
+            inpWeight.value = String(cfg.strokeWeight);
+            inpWeight.classList.remove("is-invalid");
+            cbRound.checked = cfg.roundCapJoin;
+
+            syncDependents();
+        }
+
+        function bindCheck(el, key) {
+            if (!el) return;
+            el.addEventListener("change", function () {
+                cfg[key] = !!el.checked;
+                saveIndividualColors(cfg);
+                syncDependents();
+            });
+        }
+
+        function bindHex(inp, sw, key) {
+            if (!inp) return;
+            inp.addEventListener("input", function () {
+                var norm = normalizeRoomHex(inp.value);
+                if (!norm) {
+                    inp.classList.add("is-invalid");
+                    inp.title = "Enter a valid 3- or 6-digit hex code (e.g. #bed344)";
+                    return;
+                }
+                inp.classList.remove("is-invalid");
+                inp.title = "Saved: " + norm.toUpperCase();
+                cfg[key] = norm;
+                saveIndividualColors(cfg);
+                syncSwatch(sw, norm);
+            });
+            inp.addEventListener("blur", function () {
+                inp.value = cfg[key];
+                inp.classList.remove("is-invalid");
+            });
+        }
+
+        bindCheck(cbApplyText, "applyText");
+        bindCheck(cbClearTextStroke, "clearTextStroke");
+        bindCheck(cbApplyFill, "applyFill");
+        bindCheck(cbApplyLine, "applyLine");
+        bindCheck(cbRound, "roundCapJoin");
+
+        bindHex(inpTextHex, swText, "textHex");
+        bindHex(inpFillHex, swFill, "fillHex");
+        bindHex(inpLineHex, swLine, "lineHex");
+
+        if (inpWeight) {
+            inpWeight.addEventListener("input", function () {
+                var cleaned = sanitizeNumberInput(inpWeight.value);
+                if (inpWeight.value !== cleaned) inpWeight.value = cleaned;
+                if (!cleaned || cleaned === ".") {
+                    inpWeight.classList.add("is-invalid");
+                    return;
+                }
+                var w = parseFloat(cleaned);
+                if (!isFinite(w) || w < 0) {
+                    inpWeight.classList.add("is-invalid");
+                    return;
+                }
+                inpWeight.classList.remove("is-invalid");
+                cfg.strokeWeight = w;
+                saveIndividualColors(cfg);
+            });
+            inpWeight.addEventListener("blur", function () {
+                inpWeight.value = String(cfg.strokeWeight);
+                inpWeight.classList.remove("is-invalid");
+            });
+        }
+
+        if (resetBtn) {
+            resetBtn.addEventListener("click", function () {
+                cfg = Object.assign({}, DEFAULT_IND_COLORS);
+                saveIndividualColors(cfg);
+                applyCfgToUi();
+                logMsg("[Individual RGB Colors] Reset settings to defaults.", "info");
+            });
+        }
+
+        applyCfgToUi();
+        syncIndividualColorsToHost(getIndividualColorsPayload(root));
+    }
+
+    // ------------------------------------------------------------------
     // Universal Home tab layout config.
     //   { jsx: "jsx/file.jsx", label: "Name" } -> data-jsx (progress + status + log)
     //   { run: "jsx/file.jsx", label: "Name" } -> data-run-jsx (jsx-buttons.js)
@@ -1605,6 +1853,7 @@
             items: [
                 { jsx: "jsx/apply_color.jsx", label: "Apply Option Color" },
                 { jsx: "jsx/apply_tint_fill.jsx", label: "Option Tint Fill" },
+                { jsx: "jsx/apply_individual_colors.jsx", label: "Apply Individual RGB Colors" },
                 { run: "jsx/CreateLayerFromText.jsx", label: "Create Layer From Text" },
                 { run: "jsx/MoveTextToTop.jsx", label: "Move in Layer" },
                 { heading: "Room colour palette" },
@@ -1750,6 +1999,111 @@
 
             return box;
         }
+        function makeIndividualColorsSettings() {
+            var box = el("div", "display:flex; flex-direction:column; gap:8px;");
+            box.id = "loIndColorSettings";
+
+            box.appendChild(el(
+                "div",
+                "font-size:10px; line-height:1.45; color:#9fb0c3;",
+                "All parameters for Apply Individual RGB Colors are read directly from these inputs. Changes save automatically."
+            ));
+
+            function makeCheckbox(id, text, checked) {
+                var lbl = el("label", "");
+                lbl.className = "lo-ic-check";
+                var cb = el("input", "margin:0;");
+                cb.type = "checkbox";
+                cb.id = id;
+                cb.checked = !!checked;
+                lbl.appendChild(cb);
+                lbl.appendChild(document.createTextNode(text));
+                return lbl;
+            }
+
+            function makeHexRow(rowId, inputId, swatchKey, labelText, hex) {
+                var row = el("div", "");
+                row.id = rowId;
+                row.className = "lo-ic-hex-row";
+
+                var sw = el("span", "background-color:" + hex + ";");
+                sw.className = "lo-rc-swatch";
+                sw.setAttribute("data-ic-swatch", swatchKey);
+
+                var lbl = el("label", "font-size:11px; color:#cbd5e1;", labelText);
+                lbl.setAttribute("for", inputId);
+
+                var inp = el("input", "");
+                inp.type = "text";
+                inp.id = inputId;
+                inp.className = "lo-rc-set-input";
+                inp.maxLength = 7;
+                inp.spellcheck = false;
+                inp.autocomplete = "off";
+                inp.value = hex;
+
+                row.appendChild(sw);
+                row.appendChild(lbl);
+                row.appendChild(inp);
+                return row;
+            }
+
+            var gText = el("div", "");
+            gText.className = "lo-ic-group";
+            var gTextTitle = el("div", "", "Text (Fill Only)");
+            gTextTitle.className = "lo-ic-title";
+            gText.appendChild(gTextTitle);
+            gText.appendChild(makeCheckbox("loIcApplyText", "Apply Text Fill", DEFAULT_IND_COLORS.applyText));
+            gText.appendChild(makeHexRow("loIcTextHexRow", "loIcTextHex", "text", "Text Hex", DEFAULT_IND_COLORS.textHex));
+            gText.appendChild(makeCheckbox("loIcClearTextStroke", "No Text Stroke", DEFAULT_IND_COLORS.clearTextStroke));
+            box.appendChild(gText);
+
+            var gFill = el("div", "");
+            gFill.className = "lo-ic-group";
+            var gFillTitle = el("div", "", "Fill (Closed Shapes Only)");
+            gFillTitle.className = "lo-ic-title";
+            gFill.appendChild(gFillTitle);
+            gFill.appendChild(makeCheckbox("loIcApplyFill", "Apply Fill", DEFAULT_IND_COLORS.applyFill));
+            gFill.appendChild(makeHexRow("loIcFillHexRow", "loIcFillHex", "fill", "Fill Hex", DEFAULT_IND_COLORS.fillHex));
+            box.appendChild(gFill);
+
+            var gLine = el("div", "");
+            gLine.className = "lo-ic-group";
+            var gLineTitle = el("div", "", "Line (Open Paths Only, No Fill)");
+            gLineTitle.className = "lo-ic-title";
+            gLine.appendChild(gLineTitle);
+            gLine.appendChild(makeCheckbox("loIcApplyLine", "Apply Line", DEFAULT_IND_COLORS.applyLine));
+            gLine.appendChild(makeHexRow("loIcLineHexRow", "loIcLineHex", "line", "Line Hex", DEFAULT_IND_COLORS.lineHex));
+
+            var wRow = el("div", "");
+            wRow.id = "loIcLineWeightRow";
+            wRow.className = "lo-ic-weight-row";
+            var wLbl = el("label", "font-size:11px; color:#cbd5e1;", "Stroke Weight (pt)");
+            wLbl.setAttribute("for", "loIcStrokeWeight");
+            var wInp = el("input", "");
+            wInp.type = "text";
+            wInp.inputMode = "decimal";
+            wInp.id = "loIcStrokeWeight";
+            wInp.className = "lo-rc-set-input";
+            wInp.autocomplete = "off";
+            wInp.value = String(DEFAULT_IND_COLORS.strokeWeight);
+            wRow.appendChild(wLbl);
+            wRow.appendChild(wInp);
+            gLine.appendChild(wRow);
+
+            gLine.appendChild(makeCheckbox("loIcRoundCapJoin", "Round Cap/Join", DEFAULT_IND_COLORS.roundCapJoin));
+            box.appendChild(gLine);
+
+            var resetRow = el("div", "display:flex; gap:6px; margin-top:2px;");
+            var resetBtn = el("button", "padding:4px 10px; font-size:10px;", "Reset to defaults");
+            resetBtn.type = "button";
+            resetBtn.id = "loIcReset";
+            resetBtn.className = "tool-btn secondary";
+            resetRow.appendChild(resetBtn);
+            box.appendChild(resetRow);
+
+            return box;
+        }
 
         var home = $q("#loPanelClean"), settings = $q("#loPanelDim");
         if (home.dataset.organized) return;
@@ -1761,6 +2115,7 @@
         var standards = $q("#loSizeRooms").parentElement.parentElement.parentElement;
         var colours = [$q("#loColorHex").parentElement, $q("#loTintHex").parentElement];
         var roomPaletteSettings = makeRoomPaletteSettings();
+        var indColorSettings = makeIndividualColorsSettings();
 
         // render Home sections from config
         home.textContent = "";
@@ -1790,7 +2145,8 @@
          ["Text libraries", [libraries]],
          ["Text standards and alignment", [standards]],
          ["Colours", colours],
-         ["Room colour palette", [roomPaletteSettings]]].forEach(function (group, i) {
+         ["Room colour palette", [roomPaletteSettings]],
+         ["Individual RGB colors", [indColorSettings]]].forEach(function (group, i) {
             var box = el("details", "margin-bottom:8px; padding:8px 10px; border:1px solid rgba(255,255,255,0.12); border-radius:6px;");
             box.open = (i === 0);
             box.appendChild(el("summary", "cursor:pointer; font-size:12px; font-weight:600; color:#f1f5f9;", group[0]));
@@ -1820,6 +2176,7 @@
     bindLibraries(panelRoot);
     bindGraphicOptions(panelRoot);
     bindRoomColorPalette(panelRoot);
+    bindIndividualColors(panelRoot);
     bindScaleCalculator(panelRoot);
     bindJsxButtons(panelRoot, function (btn, jsxPath) {
         var p = getStandardsPayload(panelRoot);
@@ -1844,10 +2201,9 @@
                 p.colorHex = entry.hex;
             }
         }
+        p.individualColors = getIndividualColorsPayload(panelRoot);
         return p;
     });
 })();
-
-    
 </script>
 <script src="js/jsx-buttons.js"></script>
