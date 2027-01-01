@@ -159,6 +159,43 @@
         }
     }
 
+    function isGuideOrClipping(item) {
+        try {
+            return !!(item.guides || item.clipping);
+        } catch (e) {
+            return false;
+        }
+    }
+
+    function isCompoundClipping(cp) {
+        for (var i = 0; i < cp.pathItems.length; i++) {
+            try {
+                if (cp.pathItems[i].clipping) return true;
+            } catch (e) {}
+        }
+        return false;
+    }
+
+    function hasVisibleFill(pathItem) {
+        try {
+            if (!pathItem || !pathItem.filled) return false;
+            if (!pathItem.fillColor || pathItem.fillColor.typename === "NoColor") return false;
+            return true;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    function hasVisibleStroke(pathItem) {
+        try {
+            if (!pathItem || !pathItem.stroked) return false;
+            if (!pathItem.strokeColor || pathItem.strokeColor.typename === "NoColor") return false;
+            return pathItem.strokeWidth > 0;
+        } catch (e) {
+            return false;
+        }
+    }
+
     function isSinglePageItem(obj) {
         return obj && (
             obj.typename === "GroupItem" ||
@@ -174,6 +211,7 @@
 
     /**
      * Universal function to apply Individual RGB Colors from panel Settings tab inputs.
+     * Detects fill paths vs. line paths by actual fill/stroke state (not open/closed).
      *
      * @param {Array|PageItem|PageItems|TextRange} [targets]         Optional items; defaults to doc.selection.
      * @param {Object}                             [overrideOptions] Optional partial overrides merged over Settings values.
@@ -251,7 +289,7 @@
                 if (!weightStr) {
                     throw new Error("Missing stroke weight in Settings tab.");
                 }
-                if (!/^(\d+\.?\d*|\.\d+)$/.test(weightStr)) {
+                if (!/^(\d+(\.\d+)?|\.\d+)$/.test(weightStr)) {
                     throw new Error("Invalid stroke weight in Settings tab: " + cfg.strokeWeight);
                 }
                 strokeWeightVal = parseFloat(weightStr);
@@ -263,17 +301,26 @@
             return failResult(cfgErr.message);
         }
 
-        var stats = { text: 0, fill: 0, line: 0, skipped: 0 };
+        var stats = {
+            text: 0,
+            fill: 0,
+            line: 0,
+            both: 0,
+            skipped: 0,
+            skippedMaskGuide: 0,
+            skippedNoPaint: 0
+        };
 
-        function applyFillOnlyToPath(pathItem) {
+        function setFillProperties(pathItem) {
             pathItem.filled = true;
             pathItem.fillColor = fillColorPack.color;
-            stats.fill++;
         }
 
-        function applyLineOnlyToPath(pathItem) {
-            pathItem.filled = false;
-            pathItem.fillColor = noColor;
+        function setLineProperties(pathItem, clearFill) {
+            if (clearFill) {
+                pathItem.filled = false;
+                pathItem.fillColor = noColor;
+            }
             pathItem.stroked = true;
             pathItem.strokeColor = lineColorPack.color;
             pathItem.strokeWidth = strokeWeightVal;
@@ -281,33 +328,119 @@
                 pathItem.strokeCap = StrokeCap.ROUNDENDCAP;
                 pathItem.strokeJoin = StrokeJoin.ROUNDENDJOIN;
             }
-            stats.line++;
         }
 
-        function stylePathItem(item) {
-            if (!item) return;
-            if (isLockedOrHidden(item)) {
-                stats.skipped++;
+        function applySinglePath(pathItem) {
+            if (isGuideOrClipping(pathItem)) {
+                stats.skippedMaskGuide++;
                 return;
             }
 
-            if (item.typename === "PathItem") {
-                if (!item.closed) {
-                    // Open path -> treat as a line (no fill)
-                    if (doLine) {
-                        applyLineOnlyToPath(item);
-                    }
-                } else {
-                    // Closed path -> treat as a shape (fill only)
-                    if (doFill) {
-                        applyFillOnlyToPath(item);
-                    }
+            var hasF = hasVisibleFill(pathItem);
+            var hasS = hasVisibleStroke(pathItem);
+
+            if (!hasF && !hasS) {
+                stats.skippedNoPaint++;
+                return;
+            }
+
+            if (hasF && !hasS) {
+                // Fill-only path (open or closed)
+                if (doFill) {
+                    setFillProperties(pathItem);
+                    stats.fill++;
                 }
-            } else if (item.typename === "CompoundPathItem") {
-                for (var i = 0; i < item.pathItems.length; i++) {
-                    stylePathItem(item.pathItems[i]);
+            } else if (!hasF && hasS) {
+                // Line-only path (open or closed)
+                if (doLine) {
+                    setLineProperties(pathItem, true);
+                    stats.line++;
+                }
+            } else {
+                // Path has BOTH fill and stroke -> update enabled properties without removing fill
+                var didFill = false;
+                var didLine = false;
+                if (doFill) {
+                    setFillProperties(pathItem);
+                    didFill = true;
+                }
+                if (doLine) {
+                    setLineProperties(pathItem, false);
+                    didLine = true;
+                }
+                if (didFill && didLine) stats.both++;
+                else if (didFill) stats.fill++;
+                else if (didLine) stats.line++;
+            }
+        }
+
+        function applyCompoundPath(cp) {
+            if (!cp || !cp.pathItems || cp.pathItems.length === 0) return;
+            if (isCompoundClipping(cp)) {
+                stats.skippedMaskGuide++;
+                return;
+            }
+
+            var hasF = false;
+            var hasS = false;
+            var validSubPaths = [];
+
+            for (var i = 0; i < cp.pathItems.length; i++) {
+                var sub = cp.pathItems[i];
+                if (!sub || sub.typename !== "PathItem") continue;
+                if (isGuideOrClipping(sub)) {
+                    stats.skippedMaskGuide++;
+                    continue;
+                }
+                if (isLockedOrHidden(sub)) {
+                    stats.skipped++;
+                    continue;
+                }
+                if (hasVisibleFill(sub)) hasF = true;
+                if (hasVisibleStroke(sub)) hasS = true;
+                validSubPaths.push(sub);
+            }
+
+            if (validSubPaths.length === 0) return;
+
+            if (!hasF && !hasS) {
+                stats.skippedNoPaint++;
+                return;
+            }
+
+            var didFill = false;
+            var didLine = false;
+
+            if (hasF && !hasS) {
+                if (doFill) {
+                    for (var f = 0; f < validSubPaths.length; f++) {
+                        setFillProperties(validSubPaths[f]);
+                    }
+                    didFill = true;
+                }
+            } else if (!hasF && hasS) {
+                if (doLine) {
+                    for (var l = 0; l < validSubPaths.length; l++) {
+                        setLineProperties(validSubPaths[l], true);
+                    }
+                    didLine = true;
+                }
+            } else {
+                for (var b = 0; b < validSubPaths.length; b++) {
+                    if (doFill) {
+                        setFillProperties(validSubPaths[b]);
+                        didFill = true;
+                    }
+                    if (doLine) {
+                        setLineProperties(validSubPaths[b], false);
+                        didLine = true;
+                    }
                 }
             }
+
+            if (didFill && didLine) stats.both++;
+            else if (didFill) stats.fill++;
+            else if (didLine) stats.line++;
         }
 
         function applyToCharacterAttributes(attrs) {
@@ -348,8 +481,10 @@
                 }
             } else if (item.typename === "TextFrame") {
                 styleTextItem(item);
-            } else if (item.typename === "CompoundPathItem" || item.typename === "PathItem") {
-                stylePathItem(item);
+            } else if (item.typename === "CompoundPathItem") {
+                applyCompoundPath(item);
+            } else if (item.typename === "PathItem") {
+                applySinglePath(item);
             }
         }
 
@@ -368,9 +503,9 @@
 
         var summary =
             "Updated " + stats.text + " text, " +
-            stats.fill + " closed shape(s), " +
-            stats.line + " open path(s)" +
-            (stats.skipped > 0 ? " (" + stats.skipped + " locked/hidden skipped)" : "") + ".";
+            stats.fill + " fill path(s), " +
+            stats.line + " line path(s)" +
+            (stats.both > 0 ? ", " + stats.both + " fill+line path(s)" : "") + ".";
 
         var log = [
             summary,
@@ -378,8 +513,11 @@
         ];
         if (doText) log.push("Text fill: " + textColorPack.hex + (clearTextStroke ? " (no stroke)" : ""));
         else if (clearTextStroke) log.push("Text stroke cleared");
-        if (doFill) log.push("Closed fill: " + fillColorPack.hex);
-        if (doLine) log.push("Open line: " + lineColorPack.hex + ", " + strokeWeightVal + " pt" + (useRoundCapJoin ? ", round cap/join" : ""));
+        if (doFill) log.push("Fill paths: " + fillColorPack.hex);
+        if (doLine) log.push("Line paths: " + lineColorPack.hex + ", " + strokeWeightVal + " pt" + (useRoundCapJoin ? ", round cap/join" : ""));
+        if (stats.skipped > 0) log.push("Skipped locked/hidden: " + stats.skipped);
+        if (stats.skippedMaskGuide > 0) log.push("Skipped guides/clip masks: " + stats.skippedMaskGuide);
+        if (stats.skippedNoPaint > 0) log.push("Skipped invisible (no fill/stroke): " + stats.skippedNoPaint);
 
         return { ok: true, message: summary, log: log, stats: stats };
     }
