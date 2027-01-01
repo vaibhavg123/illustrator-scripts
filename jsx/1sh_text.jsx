@@ -125,10 +125,22 @@
         var jobs = [], words2 = [], heights = [], buckets = {}, empty = 0;
         function box(tf, s) { var r = tf.geometricBounds; return { tf: tf, s: s, l: r[0], t: r[1], r: r[2], b: r[3], used: false }; }
         var coll = doc.textFrames, total = coll.length;
+        var tPrev = new Date().getTime(), lastRaw = "";
+        function slow(n) {   // logs any text that took over 1 second
+            var now = new Date().getTime();
+            if (now - tPrev > 1000) mark("SLOW text " + n + " took " + ((now - tPrev) / 1000).toFixed(1) + "s: " + esc(lastRaw));
+            if (n % 10 === 0) mark("read " + n);
+            tPrev = now;
+        }
         for (i = 0; i < total; i++) {
+            if (i) slow(i - 1);
+            lastRaw = "";
             try {
                 var tf = coll[i];
+                var got = new Date().getTime();
                 var raw = tf.contents;
+                lastRaw = raw;
+                if (new Date().getTime() - got > 1000) mark("SLOW contents on text " + i);
                 if (!raw || !/[^\s\u0003\u2028\u2029]/.test(raw)) { empty++; continue; }   // empty <Type>
                 if (skip[tf.layer.name]) continue;
                 if (raw.length > CFG.MAX_LEN) { jobs.push({ tf: tf, s: norm(raw) }); continue; }
@@ -162,7 +174,9 @@
         }
 
         // ---------- pair split labels ----------
+        if (total) slow(total - 1);
         STEP = "pairing";
+        mark("pairing: heights " + heights.length + ", CEILING words " + words2.length);
         function pair(A, B, make) {
             var D = CFG.MAX_DIST, grid = {}, found = [], m, n, dx, dy;
             for (m = 0; m < A.length; m++) {
@@ -195,6 +209,7 @@
             }
         }
         var paired = [];
+        mark("pairing heights");
         pair(heights, words2, function (h, w) { paired.push({ tf: h.tf, tf2: w.tf, target: "ceiling", text: clg(h.s + " " + w.s) }); });
         for (i = 0; i < words2.length; i++) if (!words2[i].used) paired.push({ tf: words2[i].tf, target: "ceiling", text: clg(words2[i].s) });
         for (i = 0; i < heights.length; i++) if (!heights[i].used) jobs.push({ tf: heights[i].tf, s: heights[i].s });
@@ -208,6 +223,7 @@
                 paired.push({ tf: first.tf, tf2: second.tf, target: bk.target, text: text });
             };
         }
+        mark("pairing split labels");
         for (j = 0; j < ORDER.length; j++) {
             for (var bkey in buckets) if (buckets[bkey].target === ORDER[j]) pair(buckets[bkey].A, buckets[bkey].B, makeSplit(buckets[bkey]));
         }
@@ -218,6 +234,7 @@
             if (!jobs[i].box) all.push(jobs[i]);
             else if (!jobs[i].box.used) all.push({ tf: jobs[i].box.tf, s: jobs[i].box.s });
         }
+        mark("partial match");
         var moves = [], partial = 0;   // move only, no text edits
         for (i = 0; i < all.length; i++) {
             var one = all[i];
