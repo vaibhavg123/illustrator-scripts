@@ -18,8 +18,8 @@
     #loPanelClean button[data-jsx], #loPanelClean button[data-run-jsx] {
         width: 100%; min-height: 34px; margin: 0; padding: 6px 10px !important; font-size: 12px !important;
         text-align: left; border-radius: 6px; cursor: pointer; }
-    #loPanelClean button:hover:not(:disabled) { filter: brightness(1.2); }
-    #loPanelClean button:disabled { cursor: wait; opacity: 0.55; }
+    #loPanelClean button:hover:not(:disabled), #loPanelDim button:hover:not(:disabled) { filter: brightness(1.2); }
+    #loPanelClean button:disabled, #loPanelDim button:disabled { cursor: wait; opacity: 0.55; }
 
     /* easier inputs */
     #loPanelRoot input:not([type="checkbox"]), #loPanelRoot select { min-height: 28px; border-radius: 6px !important; }
@@ -27,6 +27,7 @@
     #loPanelRoot textarea { border-radius: 6px !important; }
     #loGfxOpts { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)) !important; }
     #loPanelRoot :focus-visible { outline: 2px solid #7cc4fa; outline-offset: 1px; }
+
     /* room color palette (Home + Settings) */
     .lo-rc-list { display: flex; flex-direction: column; gap: 6px; }
     .lo-rc-row {
@@ -46,22 +47,150 @@
         width: auto; min-width: 58px; min-height: 26px; padding: 4px 10px !important;
         font-size: 11px !important; text-align: center; flex: none;
     }
-    .lo-rc-set-row { display: grid; grid-template-columns: 20px 1fr 82px; gap: 8px; align-items: center; }
+    #loPanelClean .lo-wg-sync-btn[data-jsx] {
+        width: 100%; min-height: 28px; padding: 4px 10px !important;
+        font-size: 11px !important; text-align: center;
+    }
     .lo-rc-set-input {
         width: 100%; box-sizing: border-box; padding: 4px 6px; font-size: 11px;
         font-family: Consolas, Menlo, monospace; background: rgba(0,0,0,0.25); color: #f1f5f9;
         border: 1px solid rgba(255,255,255,0.16); border-radius: 4px;
     }
     .lo-rc-set-input.is-invalid { border-color: #f87171 !important; }
-    /* individual RGB colors (Settings) */
-    .lo-ic-group {
-        display: flex; flex-direction: column; gap: 6px; padding: 8px;
-        background: rgba(0,0,0,0.18); border: 1px solid rgba(255,255,255,0.08); border-radius: 6px;
+    .lo-rc-set-card {
+        display: flex; flex-direction: column;
+        background: rgba(0,0,0,0.18); border: 1px solid rgba(255,255,255,0.09); border-radius: 6px;
+        overflow: hidden;
     }
-    .lo-ic-title { font-size: 11px; font-weight: 600; color: #cbd5e1; }
-    .lo-ic-hex-row { display: grid; grid-template-columns: 20px 1fr 82px; gap: 8px; align-items: center; }
-    .lo-ic-weight-row { display: grid; grid-template-columns: 1fr 82px; gap: 8px; align-items: center; }
-    .lo-ic-check { display: flex; align-items: center; gap: 6px; font-size: 11px; color: #cbd5e1; cursor: pointer; }
+    .lo-rc-set-item {
+        display: grid; grid-template-columns: 20px minmax(0, 1fr) 68px; gap: 7px; align-items: center;
+        padding: 5px 8px;
+    }
+    .lo-rc-set-item + .lo-rc-set-item { border-top: 1px solid rgba(255,255,255,0.06); }
+    .lo-rc-set-lbl {
+        font-size: 11px; color: #f1f5f9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .lo-rc-set-id { font-size: 9.5px; color: #8fa1b5; margin-left: 4px; font-weight: 400; }
+    .lo-swatch-picker-wrap {
+        position: relative; display: block; overflow: hidden; cursor: pointer; box-sizing: border-box;
+    }
+    #loPanelRoot input.lo-hidden-picker {
+        position: absolute; top: 0; right: 0; bottom: 0; left: 0;
+        width: 100%; height: 100%; min-height: 0; padding: 0; margin: 0;
+        border: 0; opacity: 0; cursor: pointer;
+    }
+    #loPanelRoot #loRoomColorSettings input.lo-rc-set-input {
+        width: 68px; min-height: 24px; height: 24px; padding: 2px 5px;
+        font-size: 10.5px; text-transform: uppercase; border-radius: 4px !important;
+    }
+    .lo-rc-foot {
+        display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 2px;
+    }
+    #loPanelRoot .lo-mini-btn {
+        width: auto; min-height: 22px; margin: 0; padding: 2px 8px;
+        font-size: 10px; line-height: 1.2; border-radius: 4px; cursor: pointer;
+    }
+    .lo-sub-check {
+        display: flex; align-items: center; gap: 5px;
+        font-size: 10.5px; color: #cbd5e1; cursor: pointer;
+    }
+    #loPanelRoot .lo-sub-check input[type="checkbox"] {
+        width: 12px; height: 12px; margin: 0;
+    }
+
+    /* multiple gradient swatches (Settings + Home) */
+    .lo-grad-home-head {
+        margin-top: 4px; font-size: 10.5px; font-weight: 600; color: #9fb0c3;
+        display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    }
+    .lo-wg-divider {
+        margin: 8px 0 4px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.1);
+        display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    }
+    .lo-wg-title { font-size: 11px; font-weight: 600; color: #cbd5e1; }
+    .lo-wg-actions { display: flex; align-items: center; gap: 4px; }
+    .lo-wg-list { display: flex; flex-direction: column; gap: 6px; }
+    .lo-wg-card {
+        display: flex; flex-direction: column; gap: 5px; padding: 6px 7px;
+        background: rgba(0,0,0,0.2); border: 1px solid rgba(255,255,255,0.09); border-radius: 6px;
+    }
+    .lo-wg-top {
+        display: grid; grid-template-columns: 16px minmax(0, 1fr) 62px 44px 20px; gap: 4px; align-items: center;
+    }
+    .lo-wg-prev-dot {
+        width: 16px; height: 22px; border-radius: 3px; border: 1px solid rgba(255,255,255,0.25);
+        box-sizing: border-box;
+    }
+    #loPanelRoot #loGradSettings input.lo-wg-text,
+    #loPanelRoot #loGradSettings select.lo-wg-sel {
+        width: 100%; min-width: 0; min-height: 24px; height: 24px; padding: 2px 4px;
+        font-size: 10.5px; box-sizing: border-box; background: rgba(0,0,0,0.25); color: #f1f5f9;
+        border: 1px solid rgba(255,255,255,0.16); border-radius: 4px !important;
+    }
+    #loPanelRoot #loGradSettings input.lo-wg-text.is-invalid { border-color: #f87171 !important; }
+    #loPanelRoot #loGradSettings button.lo-wg-del {
+        width: 20px; height: 22px; min-height: 0; padding: 0; margin: 0;
+        border: 1px solid rgba(255,255,255,0.12); border-radius: 4px;
+        background: rgba(248,113,113,0.14); color: #fca5a5; font-size: 12px; line-height: 1; cursor: pointer;
+    }
+    .lo-wg-stops {
+        display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px;
+    }
+    .lo-wg-stop { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .lo-wg-stop-lbl { font-size: 9px; color: #8fa1b5; }
+    .lo-wg-stop-ctl { display: flex; align-items: center; gap: 3px; min-width: 0; }
+    #loPanelRoot #loGradSettings input.lo-wg-hex {
+        width: 100%; min-width: 0; min-height: 22px; height: 22px; padding: 1px 3px;
+        font-size: 10px; text-transform: uppercase; border-radius: 4px !important;
+    }
+    .lo-wg-empty {
+        padding: 8px; font-size: 10px; color: #8fa1b5; text-align: center;
+        border: 1px dashed rgba(255,255,255,0.15); border-radius: 6px;
+    }
+
+    /* individual RGB colors (Settings - compact) */
+    .lo-ic-head {
+        display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    }
+    .lo-ic-hint { font-size: 10px; color: #9fb0c3; }
+    .lo-ic-card {
+        display: flex; flex-direction: column;
+        background: rgba(0,0,0,0.18); border: 1px solid rgba(255,255,255,0.09); border-radius: 6px;
+        overflow: hidden;
+    }
+    .lo-ic-row {
+        display: flex; flex-direction: column; gap: 5px; padding: 7px 8px;
+    }
+    .lo-ic-row + .lo-ic-row { border-top: 1px solid rgba(255,255,255,0.07); }
+    .lo-ic-main {
+        display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center;
+    }
+    .lo-ic-toggle {
+        display: flex; align-items: center; gap: 6px; min-width: 0; cursor: pointer;
+    }
+    .lo-ic-lbl { display: flex; flex-direction: column; line-height: 1.15; min-width: 0; }
+    .lo-ic-name { font-size: 11px; font-weight: 600; color: #f1f5f9; }
+    .lo-ic-desc { font-size: 9.5px; color: #8fa1b5; }
+    .lo-ic-ctl {
+        display: flex; align-items: center; gap: 5px; transition: opacity 0.15s ease;
+    }
+    .lo-ic-ctl.is-disabled, .lo-ic-sub.is-disabled { opacity: 0.4; pointer-events: none; }
+    #loPanelRoot #loIndColorSettings input.lo-ic-input {
+        width: 68px; min-height: 24px; height: 24px; padding: 2px 5px;
+        font-size: 10.5px; text-transform: uppercase; border-radius: 4px !important;
+    }
+    .lo-ic-sub {
+        display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px;
+        padding-left: 20px; transition: opacity 0.15s ease;
+    }
+    .lo-ic-wt {
+        display: flex; align-items: center; gap: 4px; font-size: 10.5px; color: #cbd5e1;
+    }
+    #loPanelRoot #loIndColorSettings input.lo-ic-wt-input {
+        width: 42px; min-height: 22px; height: 22px; padding: 2px 4px;
+        font-size: 10.5px; text-align: center; border-radius: 4px !important;
+    }
+    .lo-ic-unit { font-size: 10px; color: #8fa1b5; }
 </style>
 <div id="loPanelRoot" class="custom-card">
     <div id="loTabBar" style="display:flex; gap:4px; margin-bottom:10px; border-bottom:1px solid rgba(255,255,255,0.12); padding-bottom:6px;">
@@ -197,7 +326,7 @@
             <div class="action-btn-row" style="display:flex; flex-direction:column; align-items:flex-start; gap:8px; margin-top:10px;">
                 <button type="button" class="tool-btn secondary" data-jsx="jsx/sh_text_clean.jsx">Clean Texts</button>
 
-                 <button type="button" class="tool-btn secondary" data-jsx="jsx/sh_text_step1.jsx">Clean Texts</button>
+                <button type="button" class="tool-btn secondary" data-jsx="jsx/sh_text_step1.jsx">Clean Texts</button>
                 <button type="button" class="tool-btn secondary" data-jsx="jsx/sh_text_step2.jsx">Combine Split + Rename + Center</button>
 
                 <button type="button" class="tool-btn secondary" data-run-jsx="jsx/group_fixtures.jsx">Group Fixtures</button>
@@ -404,7 +533,6 @@
             </div>
 -->
 
-
             <div class="action-btn-row" style="display:flex; flex-direction:column; align-items:flex-start; gap:8px; margin-top:8px;">
                 <div style="display:flex; align-items:center; gap:8px; width:100%;">
                     <label for="loTintHex" style="flex:1; font-size:11px; color:#cbd5e1;">Tint colour</label>
@@ -420,11 +548,6 @@
                 <p class="lo-status" style="display:none; margin:0; font-size:11px;"></p>
                 <pre class="lo-log" style="display:none; margin:0; font-size:10px; white-space:pre-wrap;"></pre>
             </div>
-
-
-
-
-            
 
             <!-- Vertical Align Selection -->
             <div style="margin-top:8px; padding-top:10px; border-top:1px solid rgba(255,255,255,0.12);">
@@ -894,7 +1017,6 @@
             });
         }
 
-        
         if (resetBtn) {
             resetBtn.addEventListener("click", function () {
                 rooms.value = DEFAULT_ROOMS_LIB.join("\n");
@@ -1320,12 +1442,25 @@
             } catch (e) {}
         }
 
+        var gradCode = "";
+        if (payload && Array.isArray(payload.gradientSwatches)) {
+            try {
+                gradCode =
+                    "$.global.VG_GRADIENT_SWATCHES='" + escapeExtendScriptString(JSON.stringify(payload.gradientSwatches)) + "';" +
+                    "$.global.VG_GRADIENT_UPDATE_EXISTING=" + (payload.gradientUpdateExisting ? "true" : "false") + ";";
+                if (payload.gradientSwatches.length > 0) {
+                    gradCode += "$.global.VG_WATER_GRADIENT='" + escapeExtendScriptString(JSON.stringify(payload.gradientSwatches[0])) + "';";
+                }
+            } catch (e) {}
+        }
+
         var code =
             "$.global.VG_PAYLOAD='" + esc + "';" +
             "$.global.panelPayload=$.global.VG_PAYLOAD;" +
             "$.global.vgPayload=$.global.VG_PAYLOAD;" +
             "$.global.scriptPayload=$.global.VG_PAYLOAD;" +
             icCode +
+            gradCode +
             "$.global.verticalSpacingPt=" + sp + ";" +
             "$.global.spacingPt=" + sp + ";" +
             "$.global.nearbyRadiusPt=" + rad + ";" +
@@ -1446,20 +1581,30 @@
                     }
                 });
             }, 0);
-        }, true);  
+        }, true);
     }
 
     // ------------------------------------------------------------------
-    // Room Color Palette config (single source of truth for Home + Settings).
-    // Add or edit entries here; saved hex overrides persist in localStorage.
+    // Room Color Palette config (Swatches > Appearance Fill).
+    // Bumped to v2 so old v1 entries don't overwrite the new defaults.
     // ------------------------------------------------------------------
-    var ROOM_COLORS_STORE = "vgTools.roomColors.v1";
+    var ROOM_COLORS_STORE = "vgTools.roomColors.v2";
+    var ROOM_COLORS_META_STORE = "vgTools.roomColors.meta.v1";
     var DEFAULT_ROOM_COLORS = [
-        { id: "porch",   name: "Porch",   hex: "#f7fce1" },
-        { id: "garage",  name: "Garage",  hex: "#ebebeb" },
-        { id: "bath",    name: "Bath Tub",    hex: "#d5eeea" },
-        { id: "closet", name: "Closet", hex: "#ebe9e3" } 
+        { id: "base",      name: "Base Floor",   hex: "#ead8bc" },
+        { id: "garage",    name: "Garage/Porch", hex: "#d5d5d4" },
+        { id: "closet",    name: "Kitchen/Bath", hex: "#baa48e" },
+        { id: "coutertop", name: "Kitchen/Bath", hex: "#d5b37e" },
+        { id: "tub",       name: "Tub/Sink",     hex: "#bedaf4" }
     ];
+
+    function getRoomSwatchName(entry) {
+        var count = 0;
+        for (var i = 0; i < DEFAULT_ROOM_COLORS.length; i++) {
+            if (DEFAULT_ROOM_COLORS[i].name === entry.name) count++;
+        }
+        return count > 1 ? (entry.name + " (" + entry.id + ")") : entry.name;
+    }
 
     function normalizeRoomHex(hex) {
         if (typeof hex !== "string") return null;
@@ -1490,6 +1635,16 @@
         storeSet(ROOM_COLORS_STORE, JSON.stringify(map));
     }
 
+    function loadRcUpdateExisting() {
+        var saved = null;
+        try { saved = JSON.parse(storeGet(ROOM_COLORS_META_STORE) || "null"); } catch (e) { saved = null; }
+        return (saved && typeof saved.updateExisting === "boolean") ? saved.updateExisting : true;
+    }
+
+    function saveRcUpdateExisting(flag) {
+        storeSet(ROOM_COLORS_META_STORE, JSON.stringify({ updateExisting: !!flag }));
+    }
+
     function getRoomColorById(id) {
         var map = loadSavedRoomColorMap();
         for (var i = 0; i < DEFAULT_ROOM_COLORS.length; i++) {
@@ -1497,6 +1652,7 @@
                 return {
                     id: DEFAULT_ROOM_COLORS[i].id,
                     name: DEFAULT_ROOM_COLORS[i].name,
+                    swatchName: getRoomSwatchName(DEFAULT_ROOM_COLORS[i]),
                     hex: map[id] || DEFAULT_ROOM_COLORS[i].hex
                 };
             }
@@ -1513,6 +1669,11 @@
             for (var s = 0; s < swatches.length; s++) {
                 swatches[s].style.backgroundColor = hex;
                 swatches[s].title = hex.toUpperCase();
+            }
+
+            var pickers = root.querySelectorAll('input[data-room-picker="' + id + '"]');
+            for (var p = 0; p < pickers.length; p++) {
+                pickers[p].value = hex;
             }
 
             var labels = root.querySelectorAll('[data-room-hex-label="' + id + '"]');
@@ -1535,13 +1696,14 @@
         for (var i = 0; i < inputs.length; i++) {
             (function (inp) {
                 var id = inp.getAttribute("data-room-input");
+                var picker = wrap.querySelector('input[data-room-picker="' + id + '"]');
                 inp.value = map[id] || "#ffffff";
 
                 inp.addEventListener("input", function () {
                     var norm = normalizeRoomHex(inp.value);
                     if (!norm) {
                         inp.classList.add("is-invalid");
-                        inp.title = "Enter a valid 3- or 6-digit hex code (e.g. #f7fce1)";
+                        inp.title = "Enter a valid 3- or 6-digit hex code (e.g. #ead8bc)";
                         return;
                     }
                     inp.classList.remove("is-invalid");
@@ -1552,17 +1714,31 @@
                 });
 
                 inp.addEventListener("blur", function () {
-                    var norm = normalizeRoomHex(inp.value);
-                    if (norm) {
+                    inp.value = map[id] || "#ffffff";
+                    inp.classList.remove("is-invalid");
+                });
+
+                if (picker) {
+                    picker.addEventListener("input", function () {
+                        var norm = normalizeRoomHex(picker.value);
+                        if (!norm) return;
+                        map[id] = norm;
                         inp.value = norm;
                         inp.classList.remove("is-invalid");
-                    } else {
-                        // revert display to last valid saved hex
-                        inp.value = map[id] || "#ffffff";
-                        inp.classList.remove("is-invalid");
-                    }
-                });
+                        inp.title = "Saved: " + norm.toUpperCase();
+                        saveRoomColorMap(map);
+                        syncRoomColorUi(root, map);
+                    });
+                }
             })(inputs[i]);
+        }
+
+        var updChk = wrap.querySelector("#loRcUpdateSwatch");
+        if (updChk) {
+            updChk.checked = loadRcUpdateExisting();
+            updChk.addEventListener("change", function () {
+                saveRcUpdateExisting(updChk.checked);
+            });
         }
 
         var resetBtn = wrap.querySelector("#loRcReset");
@@ -1583,6 +1759,439 @@
                 logMsg("[Room Colors] Reset palette to defaults.", "info");
             });
         }
+    }
+
+    // ------------------------------------------------------------------
+    // Multiple Gradient Swatches (Settings input boxes -> Home + Illustrator).
+    // Stored in localStorage; synced to Illustrator strictly in memory.
+    // ------------------------------------------------------------------
+    var GRAD_SWATCHES_STORE = "vgTools.gradientSwatches.v1";
+    var GRAD_SWATCHES_META_STORE = "vgTools.gradientSwatches.meta.v1";
+    var DEFAULT_GRADIENT_SWATCHES = [
+        {
+            id: "blue_water",
+            swatchName: "Blue Water",
+            type: "linear",
+            angle: -90,
+            startHex: "#bedaf4",
+            midHex: "#7fbbe8",
+            endHex: "#3b8bc4"
+        }
+    ];
+
+    function cloneGradientEntry(src) {
+        var ang = parseFloat(src && src.angle);
+        return {
+            id: (src && src.id) ? String(src.id) : ("grad_" + Date.now().toString(36) + "_" + Math.floor(Math.random() * 1000)),
+            swatchName: (src && typeof src.swatchName === "string") ? src.swatchName.trim() : "New Gradient",
+            type: (src && src.type === "radial") ? "radial" : "linear",
+            angle: isFinite(ang) ? ang : -90,
+            startHex: normalizeRoomHex(src && src.startHex) || "#bedaf4",
+            midHex: normalizeRoomHex(src && src.midHex) || "#7fbbe8",
+            endHex: normalizeRoomHex(src && src.endHex) || "#3b8bc4"
+        };
+    }
+
+    function loadGradientSwatches() {
+        var raw = storeGet(GRAD_SWATCHES_STORE);
+        if (raw === null) {
+            return DEFAULT_GRADIENT_SWATCHES.map(cloneGradientEntry);
+        }
+        try {
+            var parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) {
+                return parsed.map(cloneGradientEntry);
+            }
+        } catch (e) {}
+        return DEFAULT_GRADIENT_SWATCHES.map(cloneGradientEntry);
+    }
+
+    function loadGradientUpdateExisting() {
+        var saved = null;
+        try { saved = JSON.parse(storeGet(GRAD_SWATCHES_META_STORE) || "null"); } catch (e) { saved = null; }
+        return (saved && typeof saved.updateExisting === "boolean") ? saved.updateExisting : false;
+    }
+
+    function saveGradientUpdateExisting(flag) {
+        storeSet(GRAD_SWATCHES_META_STORE, JSON.stringify({ updateExisting: !!flag }));
+        syncGradientSwatchesToHost(loadGradientSwatches(), !!flag);
+    }
+
+    function buildCssGradient(cfg) {
+        if (cfg.type === "radial") {
+            return "radial-gradient(circle, " + cfg.startHex + " 0%, " + cfg.midHex + " 50%, " + cfg.endHex + " 100%)";
+        }
+        // Illustrator 0 deg = left->right (CSS 90deg); Illustrator -90 deg = top->bottom (CSS 180deg)
+        var cssAngle = 90 - Number(cfg.angle || 0);
+        return "linear-gradient(" + cssAngle + "deg, " + cfg.startHex + " 0%, " + cfg.midHex + " 50%, " + cfg.endHex + " 100%)";
+    }
+
+    function syncGradientSwatchesToHost(list, updateExisting) {
+        try {
+            var cep = window.__adobe_cep__;
+            if (!cep || typeof cep.evalScript !== "function") return;
+            var code =
+                "$.global.VG_GRADIENT_SWATCHES='" + escapeExtendScriptString(JSON.stringify(list)) + "';" +
+                "$.global.VG_GRADIENT_UPDATE_EXISTING=" + (updateExisting ? "true" : "false") + ";";
+            if (list && list.length > 0) {
+                code += "$.global.VG_WATER_GRADIENT='" + escapeExtendScriptString(JSON.stringify(list[0])) + "';";
+            }
+            code += "'ok';";
+            cep.evalScript(code, function () {});
+        } catch (e) {}
+    }
+
+    function saveGradientSwatches(list) {
+        storeSet(GRAD_SWATCHES_STORE, JSON.stringify(list));
+        syncGradientSwatchesToHost(list, loadGradientUpdateExisting());
+    }
+
+    function getGradientSwatchesPayload(root) {
+        var scope = root || document;
+        var listWrap = scope.querySelector("#loGradCards");
+        if (!listWrap) return loadGradientSwatches();
+
+        var cards = listWrap.querySelectorAll(".lo-wg-card[data-grad-id]");
+        if (!cards.length) return [];
+
+        var out = [];
+        for (var i = 0; i < cards.length; i++) {
+            var card = cards[i];
+            var id = card.getAttribute("data-grad-id") || "";
+            var nameInp = card.querySelector('[data-gf="swatchName"]');
+            var typeSel = card.querySelector('[data-gf="type"]');
+            var angInp = card.querySelector('[data-gf="angle"]');
+            var startInp = card.querySelector('[data-gf="startHex"]');
+            var midInp = card.querySelector('[data-gf="midHex"]');
+            var endInp = card.querySelector('[data-gf="endHex"]');
+            var ang = angInp ? parseFloat(sanitizeSignedNumberInput(angInp.value)) : -90;
+
+            out.push({
+                id: id,
+                swatchName: nameInp ? String(nameInp.value || "").trim() : "",
+                type: (typeSel && typeSel.value === "radial") ? "radial" : "linear",
+                angle: isFinite(ang) ? ang : -90,
+                startHex: startInp ? String(startInp.value || "").trim() : "",
+                midHex: midInp ? String(midInp.value || "").trim() : "",
+                endHex: endInp ? String(endInp.value || "").trim() : ""
+            });
+        }
+        return out;
+    }
+
+    function renderGradientHomeList(root, list) {
+        var host = root.querySelector("#loGradHomeList");
+        if (!host) return;
+        host.textContent = "";
+
+        if (!list || list.length === 0) {
+            var empty = document.createElement("div");
+            empty.className = "lo-wg-empty";
+            empty.textContent = "No gradients configured. Add them in Settings.";
+            host.appendChild(empty);
+            return;
+        }
+
+        for (var i = 0; i < list.length; i++) {
+            var entry = list[i];
+            var displayName = (entry.swatchName || "Gradient") + " Gradient";
+
+            var row = document.createElement("div");
+            row.className = "lo-rc-row";
+
+            var sw = document.createElement("span");
+            sw.className = "lo-rc-swatch";
+            sw.style.background = buildCssGradient(entry);
+            sw.title = entry.startHex.toUpperCase() + " -> " + entry.midHex.toUpperCase() + " -> " + entry.endHex.toUpperCase();
+
+            var info = document.createElement("div");
+            info.className = "lo-rc-info";
+
+            var nameEl = document.createElement("span");
+            nameEl.className = "lo-rc-name";
+            nameEl.textContent = displayName;
+            nameEl.title = displayName;
+
+            var metaEl = document.createElement("span");
+            metaEl.className = "lo-rc-hex";
+            metaEl.textContent = (entry.type === "radial") ? "RADIAL" : (entry.angle + "°");
+
+            info.appendChild(nameEl);
+            info.appendChild(metaEl);
+
+            var applyBtn = document.createElement("button");
+            applyBtn.type = "button";
+            applyBtn.className = "tool-btn secondary lo-rc-apply";
+            applyBtn.setAttribute("data-jsx", "jsx/apply_water_gradient.jsx");
+            applyBtn.setAttribute("data-gradient-id", entry.id);
+            applyBtn.setAttribute("data-gradient-action", "apply");
+            applyBtn.title = "Apply '" + (entry.swatchName || "Gradient") + "' gradient to Appearance Fill";
+            applyBtn.textContent = "Apply";
+
+            row.appendChild(sw);
+            row.appendChild(info);
+            row.appendChild(applyBtn);
+            host.appendChild(row);
+        }
+    }
+
+    function bindGradientSwatches(container) {
+        var root = container || document;
+        var wrap = root.querySelector("#loGradSettings");
+        if (!wrap || wrap.dataset.wgBound === "true") return;
+        wrap.dataset.wgBound = "true";
+
+        var list = loadGradientSwatches();
+        var cardsWrap = wrap.querySelector("#loGradCards");
+        var addBtn = wrap.querySelector("#loGradAddBtn");
+        var resetBtn = wrap.querySelector("#loGradResetBtn");
+        var updChk = wrap.querySelector("#loGradUpdateChk");
+
+        function updateHome() {
+            renderGradientHomeList(root, list);
+        }
+
+        function createStopCol(entry, key, labelText, onUpdated) {
+            var col = document.createElement("div");
+            col.className = "lo-wg-stop";
+
+            var lbl = document.createElement("span");
+            lbl.className = "lo-wg-stop-lbl";
+            lbl.textContent = labelText;
+
+            var ctl = document.createElement("div");
+            ctl.className = "lo-wg-stop-ctl";
+
+            var sw = document.createElement("span");
+            sw.className = "lo-rc-swatch lo-swatch-picker-wrap";
+            sw.style.cssText = "width:18px; height:18px; background-color:" + entry[key] + ";";
+            sw.title = entry[key].toUpperCase() + " (click to pick)";
+
+            var pick = document.createElement("input");
+            pick.type = "color";
+            pick.className = "lo-hidden-picker";
+            pick.value = entry[key];
+            sw.appendChild(pick);
+
+            var inp = document.createElement("input");
+            inp.type = "text";
+            inp.className = "lo-rc-set-input lo-wg-hex";
+            inp.maxLength = 7;
+            inp.spellcheck = false;
+            inp.autocomplete = "off";
+            inp.value = entry[key];
+            inp.setAttribute("data-gf", key);
+
+            inp.addEventListener("input", function () {
+                var norm = normalizeRoomHex(inp.value);
+                if (!norm) {
+                    inp.classList.add("is-invalid");
+                    return;
+                }
+                inp.classList.remove("is-invalid");
+                entry[key] = norm;
+                pick.value = norm;
+                sw.style.backgroundColor = norm;
+                sw.title = norm.toUpperCase() + " (click to pick)";
+                onUpdated();
+            });
+            inp.addEventListener("blur", function () {
+                inp.value = entry[key];
+                inp.classList.remove("is-invalid");
+            });
+
+            pick.addEventListener("input", function () {
+                var norm = normalizeRoomHex(pick.value);
+                if (!norm) return;
+                entry[key] = norm;
+                inp.value = norm;
+                inp.classList.remove("is-invalid");
+                sw.style.backgroundColor = norm;
+                sw.title = norm.toUpperCase() + " (click to pick)";
+                onUpdated();
+            });
+
+            ctl.appendChild(sw);
+            ctl.appendChild(inp);
+            col.appendChild(lbl);
+            col.appendChild(ctl);
+            return col;
+        }
+
+        function renderSettingsCards() {
+            cardsWrap.textContent = "";
+
+            if (list.length === 0) {
+                var empty = document.createElement("div");
+                empty.className = "lo-wg-empty";
+                empty.textContent = "No gradient swatches yet. Click \"+ Add\" to create one.";
+                cardsWrap.appendChild(empty);
+                return;
+            }
+
+            list.forEach(function (entry, idx) {
+                var card = document.createElement("div");
+                card.className = "lo-wg-card";
+                card.setAttribute("data-grad-id", entry.id);
+
+                var top = document.createElement("div");
+                top.className = "lo-wg-top";
+
+                var prevDot = document.createElement("span");
+                prevDot.className = "lo-wg-prev-dot";
+                prevDot.style.background = buildCssGradient(entry);
+
+                var nameInp = document.createElement("input");
+                nameInp.type = "text";
+                nameInp.className = "lo-wg-text";
+                nameInp.placeholder = "Swatch name";
+                nameInp.value = entry.swatchName;
+                nameInp.title = "Illustrator gradient swatch name";
+                nameInp.setAttribute("data-gf", "swatchName");
+
+                var typeSel = document.createElement("select");
+                typeSel.className = "lo-wg-sel";
+                typeSel.title = "Gradient type";
+                typeSel.setAttribute("data-gf", "type");
+                [["linear", "Linear"], ["radial", "Radial"]].forEach(function (pair) {
+                    var opt = document.createElement("option");
+                    opt.value = pair[0];
+                    opt.textContent = pair[1];
+                    opt.style.cssText = "background:#1e293b; color:#f1f5f9;";
+                    if (entry.type === pair[0]) opt.selected = true;
+                    typeSel.appendChild(opt);
+                });
+
+                var angInp = document.createElement("input");
+                angInp.type = "text";
+                angInp.className = "lo-wg-text";
+                angInp.style.textAlign = "center";
+                angInp.placeholder = "deg";
+                angInp.title = "Linear gradient angle (degrees)";
+                angInp.value = String(entry.angle);
+                angInp.disabled = (entry.type === "radial");
+                angInp.style.opacity = (entry.type === "radial") ? "0.4" : "1";
+                angInp.setAttribute("data-gf", "angle");
+
+                var delBtn = document.createElement("button");
+                delBtn.type = "button";
+                delBtn.className = "lo-wg-del";
+                delBtn.title = "Remove this gradient swatch";
+                delBtn.textContent = "×";
+
+                function syncCard() {
+                    prevDot.style.background = buildCssGradient(entry);
+                    saveGradientSwatches(list);
+                    updateHome();
+                }
+
+                nameInp.addEventListener("input", function () {
+                    var v = String(nameInp.value || "").trim();
+                    if (!v) {
+                        nameInp.classList.add("is-invalid");
+                        return;
+                    }
+                    nameInp.classList.remove("is-invalid");
+                    entry.swatchName = v;
+                    syncCard();
+                });
+                nameInp.addEventListener("blur", function () {
+                    nameInp.value = entry.swatchName;
+                    nameInp.classList.remove("is-invalid");
+                });
+
+                typeSel.addEventListener("change", function () {
+                    entry.type = (typeSel.value === "radial") ? "radial" : "linear";
+                    angInp.disabled = (entry.type === "radial");
+                    angInp.style.opacity = (entry.type === "radial") ? "0.4" : "1";
+                    syncCard();
+                });
+
+                angInp.addEventListener("input", function () {
+                    var cleaned = sanitizeSignedNumberInput(angInp.value);
+                    if (angInp.value !== cleaned) angInp.value = cleaned;
+                    var n = parseFloat(cleaned);
+                    if (!cleaned || cleaned === "-" || cleaned === "." || !isFinite(n)) {
+                        angInp.classList.add("is-invalid");
+                        return;
+                    }
+                    angInp.classList.remove("is-invalid");
+                    entry.angle = n;
+                    syncCard();
+                });
+                angInp.addEventListener("blur", function () {
+                    angInp.value = String(entry.angle);
+                    angInp.classList.remove("is-invalid");
+                });
+
+                delBtn.addEventListener("click", function () {
+                    list.splice(idx, 1);
+                    saveGradientSwatches(list);
+                    renderSettingsCards();
+                    updateHome();
+                });
+
+                top.appendChild(prevDot);
+                top.appendChild(nameInp);
+                top.appendChild(typeSel);
+                top.appendChild(angInp);
+                top.appendChild(delBtn);
+
+                var stops = document.createElement("div");
+                stops.className = "lo-wg-stops";
+                stops.appendChild(createStopCol(entry, "startHex", "0%", syncCard));
+                stops.appendChild(createStopCol(entry, "midHex", "50%", syncCard));
+                stops.appendChild(createStopCol(entry, "endHex", "100%", syncCard));
+
+                card.appendChild(top);
+                card.appendChild(stops);
+                cardsWrap.appendChild(card);
+            });
+        }
+
+        if (updChk) {
+            updChk.checked = loadGradientUpdateExisting();
+            updChk.addEventListener("change", function () {
+                saveGradientUpdateExisting(updChk.checked);
+            });
+        }
+
+        if (addBtn) {
+            addBtn.addEventListener("click", function () {
+                var num = list.length + 1;
+                var newEntry = cloneGradientEntry({
+                    swatchName: "Gradient " + num,
+                    type: "linear",
+                    angle: -90,
+                    startHex: "#ffffff",
+                    midHex: "#cbd5e1",
+                    endHex: "#64748b"
+                });
+                list.push(newEntry);
+                saveGradientSwatches(list);
+                renderSettingsCards();
+                updateHome();
+                var addedCard = cardsWrap.querySelector('[data-grad-id="' + newEntry.id + '"] [data-gf="swatchName"]');
+                if (addedCard) {
+                    addedCard.focus();
+                    addedCard.select();
+                }
+            });
+        }
+
+        if (resetBtn) {
+            resetBtn.addEventListener("click", function () {
+                list = DEFAULT_GRADIENT_SWATCHES.map(cloneGradientEntry);
+                saveGradientSwatches(list);
+                renderSettingsCards();
+                updateHome();
+                logMsg("[Gradient Swatches] Reset to defaults.", "info");
+            });
+        }
+
+        renderSettingsCards();
+        updateHome();
+        syncGradientSwatchesToHost(list, loadGradientUpdateExisting());
     }
 
     // ------------------------------------------------------------------
@@ -1672,63 +2281,76 @@
 
         var cbApplyText = wrap.querySelector("#loIcApplyText");
         var inpTextHex = wrap.querySelector("#loIcTextHex");
+        var pickText = wrap.querySelector("#loIcTextPicker");
         var swText = wrap.querySelector('[data-ic-swatch="text"]');
+        var ctlText = wrap.querySelector("#loIcTextColorCtl");
         var cbClearTextStroke = wrap.querySelector("#loIcClearTextStroke");
 
         var cbApplyFill = wrap.querySelector("#loIcApplyFill");
         var inpFillHex = wrap.querySelector("#loIcFillHex");
+        var pickFill = wrap.querySelector("#loIcFillPicker");
         var swFill = wrap.querySelector('[data-ic-swatch="fill"]');
+        var ctlFill = wrap.querySelector("#loIcFillColorCtl");
 
         var cbApplyLine = wrap.querySelector("#loIcApplyLine");
         var inpLineHex = wrap.querySelector("#loIcLineHex");
+        var pickLine = wrap.querySelector("#loIcLinePicker");
         var swLine = wrap.querySelector('[data-ic-swatch="line"]');
+        var ctlLine = wrap.querySelector("#loIcLineColorCtl");
+        var subLine = wrap.querySelector("#loIcLineSubRow");
         var inpWeight = wrap.querySelector("#loIcStrokeWeight");
         var cbRound = wrap.querySelector("#loIcRoundCapJoin");
         var resetBtn = wrap.querySelector("#loIcReset");
 
-        function syncSwatch(sw, hex) {
-            if (!sw) return;
-            sw.style.backgroundColor = hex;
-            sw.title = hex.toUpperCase();
+        function syncColorUi(sw, picker, hex) {
+            if (sw) {
+                sw.style.backgroundColor = hex;
+                sw.title = hex.toUpperCase() + " (click to pick)";
+            }
+            if (picker) picker.value = hex;
+        }
+
+        function setDisabled(el, flag) {
+            if (el) el.disabled = !!flag;
+        }
+
+        function toggleOff(el, flag) {
+            if (el) el.classList.toggle("is-disabled", !!flag);
         }
 
         function syncDependents() {
-            var tRow = wrap.querySelector("#loIcTextHexRow");
-            var fRow = wrap.querySelector("#loIcFillHexRow");
-            var lHexRow = wrap.querySelector("#loIcLineHexRow");
-            var lWeightRow = wrap.querySelector("#loIcLineWeightRow");
-            var lRoundLbl = cbRound ? cbRound.parentElement : null;
+            setDisabled(inpTextHex, !cfg.applyText);
+            setDisabled(pickText, !cfg.applyText);
+            toggleOff(ctlText, !cfg.applyText);
 
-            if (inpTextHex) inpTextHex.disabled = !cfg.applyText;
-            if (tRow) tRow.style.opacity = cfg.applyText ? "1" : "0.45";
+            setDisabled(inpFillHex, !cfg.applyFill);
+            setDisabled(pickFill, !cfg.applyFill);
+            toggleOff(ctlFill, !cfg.applyFill);
 
-            if (inpFillHex) inpFillHex.disabled = !cfg.applyFill;
-            if (fRow) fRow.style.opacity = cfg.applyFill ? "1" : "0.45";
-
-            if (inpLineHex) inpLineHex.disabled = !cfg.applyLine;
-            if (inpWeight) inpWeight.disabled = !cfg.applyLine;
-            if (cbRound) cbRound.disabled = !cfg.applyLine;
-            if (lHexRow) lHexRow.style.opacity = cfg.applyLine ? "1" : "0.45";
-            if (lWeightRow) lWeightRow.style.opacity = cfg.applyLine ? "1" : "0.45";
-            if (lRoundLbl) lRoundLbl.style.opacity = cfg.applyLine ? "1" : "0.45";
+            setDisabled(inpLineHex, !cfg.applyLine);
+            setDisabled(pickLine, !cfg.applyLine);
+            setDisabled(inpWeight, !cfg.applyLine);
+            setDisabled(cbRound, !cfg.applyLine);
+            toggleOff(ctlLine, !cfg.applyLine);
+            toggleOff(subLine, !cfg.applyLine);
         }
 
         function applyCfgToUi() {
             cbApplyText.checked = cfg.applyText;
             inpTextHex.value = cfg.textHex;
             inpTextHex.classList.remove("is-invalid");
-            syncSwatch(swText, cfg.textHex);
+            syncColorUi(swText, pickText, cfg.textHex);
             cbClearTextStroke.checked = cfg.clearTextStroke;
 
             cbApplyFill.checked = cfg.applyFill;
             inpFillHex.value = cfg.fillHex;
             inpFillHex.classList.remove("is-invalid");
-            syncSwatch(swFill, cfg.fillHex);
+            syncColorUi(swFill, pickFill, cfg.fillHex);
 
             cbApplyLine.checked = cfg.applyLine;
             inpLineHex.value = cfg.lineHex;
             inpLineHex.classList.remove("is-invalid");
-            syncSwatch(swLine, cfg.lineHex);
+            syncColorUi(swLine, pickLine, cfg.lineHex);
             inpWeight.value = String(cfg.strokeWeight);
             inpWeight.classList.remove("is-invalid");
             cbRound.checked = cfg.roundCapJoin;
@@ -1745,25 +2367,41 @@
             });
         }
 
-        function bindHex(inp, sw, key) {
-            if (!inp) return;
-            inp.addEventListener("input", function () {
-                var norm = normalizeRoomHex(inp.value);
-                if (!norm) {
-                    inp.classList.add("is-invalid");
-                    inp.title = "Enter a valid 3- or 6-digit hex code (e.g. #bed344)";
-                    return;
-                }
-                inp.classList.remove("is-invalid");
-                inp.title = "Saved: " + norm.toUpperCase();
-                cfg[key] = norm;
-                saveIndividualColors(cfg);
-                syncSwatch(sw, norm);
-            });
-            inp.addEventListener("blur", function () {
-                inp.value = cfg[key];
-                inp.classList.remove("is-invalid");
-            });
+        function bindHex(inp, sw, picker, key) {
+            if (inp) {
+                inp.addEventListener("input", function () {
+                    var norm = normalizeRoomHex(inp.value);
+                    if (!norm) {
+                        inp.classList.add("is-invalid");
+                        inp.title = "Enter a valid 3- or 6-digit hex (e.g. #BED344)";
+                        return;
+                    }
+                    inp.classList.remove("is-invalid");
+                    inp.title = "Saved: " + norm.toUpperCase();
+                    cfg[key] = norm;
+                    saveIndividualColors(cfg);
+                    syncColorUi(sw, picker, norm);
+                });
+                inp.addEventListener("blur", function () {
+                    inp.value = cfg[key];
+                    inp.classList.remove("is-invalid");
+                    syncColorUi(sw, picker, cfg[key]);
+                });
+            }
+            if (picker) {
+                picker.addEventListener("input", function () {
+                    var norm = normalizeRoomHex(picker.value);
+                    if (!norm) return;
+                    cfg[key] = norm;
+                    if (inp) {
+                        inp.value = norm;
+                        inp.classList.remove("is-invalid");
+                        inp.title = "Saved: " + norm.toUpperCase();
+                    }
+                    saveIndividualColors(cfg);
+                    syncColorUi(sw, null, norm);
+                });
+            }
         }
 
         bindCheck(cbApplyText, "applyText");
@@ -1772,9 +2410,9 @@
         bindCheck(cbApplyLine, "applyLine");
         bindCheck(cbRound, "roundCapJoin");
 
-        bindHex(inpTextHex, swText, "textHex");
-        bindHex(inpFillHex, swFill, "fillHex");
-        bindHex(inpLineHex, swLine, "lineHex");
+        bindHex(inpTextHex, swText, pickText, "textHex");
+        bindHex(inpFillHex, swFill, pickFill, "fillHex");
+        bindHex(inpLineHex, swLine, pickLine, "lineHex");
 
         if (inpWeight) {
             inpWeight.addEventListener("input", function () {
@@ -1817,7 +2455,7 @@
     //   { jsx: "jsx/file.jsx", label: "Name" } -> data-jsx (progress + status + log)
     //   { run: "jsx/file.jsx", label: "Name" } -> data-run-jsx (jsx-buttons.js)
     //   { heading: "Title" }                   -> sub-heading inside a section
-    //   { widget: "roomPalette" }              -> swatches + Apply buttons from DEFAULT_ROOM_COLORS
+    //   { widget: "roomPalette" }              -> room + dynamic gradient swatches
     // ------------------------------------------------------------------
     var HOME_SECTIONS = [
         {
@@ -1825,7 +2463,7 @@
             items: [
                 { jsx: "jsx/sh_graphic_clean.jsx", label: "Clean Graphics" },
                 { jsx: "jsx/sh_text_clean.jsx", label: "Clean Texts" },
-               // { jsx: "jsx/sh_text_step1.jsx", label: "Clean Texts" },
+                // { jsx: "jsx/sh_text_step1.jsx", label: "Clean Texts" },
                 { jsx: "jsx/sort_text_layers.jsx", label: "Sort Text Layers" },
                 { jsx: "jsx/sh_text_step2.jsx", label: "Combine Split + Rename + Center" },
                 { run: "jsx/group_fixtures.jsx", label: "Group Fixtures" }
@@ -1917,6 +2555,7 @@
             list.className = "lo-rc-list";
 
             DEFAULT_ROOM_COLORS.forEach(function (entry) {
+                var swatchName = getRoomSwatchName(entry);
                 var row = el("div", "");
                 row.className = "lo-rc-row";
 
@@ -1927,8 +2566,9 @@
                 var info = el("div", "");
                 info.className = "lo-rc-info";
 
-                var nameEl = el("span", "", entry.name);
+                var nameEl = el("span", "", swatchName);
                 nameEl.className = "lo-rc-name";
+                nameEl.title = swatchName;
 
                 var hexEl = el("span", "", entry.hex.toUpperCase());
                 hexEl.className = "lo-rc-hex";
@@ -1940,7 +2580,7 @@
                 var applyBtn = makeButton("data-jsx", "jsx/apply_room_color.jsx", "Apply");
                 applyBtn.className = "tool-btn secondary lo-rc-apply";
                 applyBtn.setAttribute("data-room-id", entry.id);
-                applyBtn.title = "Apply " + entry.name + " color to selected graphic(s)";
+                applyBtn.title = "Apply '" + swatchName + "' swatch to Appearance Fill";
 
                 row.appendChild(swatch);
                 row.appendChild(info);
@@ -1949,29 +2589,73 @@
             });
 
             wrap.appendChild(list);
+
+            // Dynamic gradient swatches section (rendered from Settings tab)
+            var gHead = el("div", "");
+            gHead.className = "lo-grad-home-head";
+            gHead.appendChild(el("span", "", "Gradient swatches"));
+            wrap.appendChild(gHead);
+
+            var gradList = el("div", "");
+            gradList.id = "loGradHomeList";
+            gradList.className = "lo-rc-list";
+            wrap.appendChild(gradList);
+
+            var syncAllBtn = makeButton("data-jsx", "jsx/apply_water_gradient.jsx", "Add All Gradients to Swatches");
+            syncAllBtn.className = "tool-btn secondary lo-wg-sync-btn";
+            syncAllBtn.setAttribute("data-gradient-action", "syncAll");
+            syncAllBtn.title = "Add/update all configured gradient swatches in the active document's Swatches panel";
+            wrap.appendChild(syncAllBtn);
+
             wrap.insertAdjacentHTML("beforeend", feedbackHtml());
             return wrap;
         }
         function makeRoomPaletteSettings() {
-            var box = el("div", "display:flex; flex-direction:column; gap:8px;");
+            var box = el("div", "display:flex; flex-direction:column; gap:6px;");
             box.id = "loRoomColorSettings";
 
-            box.appendChild(el(
-                "div",
-                "font-size:10px; line-height:1.45; color:#9fb0c3;",
-                "Edit each room's RGB hex code (3 or 6 digits). Changes save automatically and update the Home tab swatches."
-            ));
+            var head = el("div", "");
+            head.className = "lo-ic-head";
+            var hint = el("span", "", "Swatches > Appearance Fill · auto-saved");
+            hint.className = "lo-ic-hint";
+            var resetBtn = el("button", "", "Reset");
+            resetBtn.type = "button";
+            resetBtn.id = "loRcReset";
+            resetBtn.className = "tool-btn secondary lo-mini-btn";
+            head.appendChild(hint);
+            head.appendChild(resetBtn);
+            box.appendChild(head);
+
+            var card = el("div", "");
+            card.className = "lo-rc-set-card";
 
             DEFAULT_ROOM_COLORS.forEach(function (entry) {
                 var row = el("div", "");
-                row.className = "lo-rc-set-row";
+                row.className = "lo-rc-set-item";
 
-                var swatch = el("span", "background-color:" + entry.hex + ";");
-                swatch.className = "lo-rc-swatch";
-                swatch.setAttribute("data-room-swatch", entry.id);
+                var sw = el("span", "background-color:" + entry.hex + ";");
+                sw.className = "lo-rc-swatch lo-swatch-picker-wrap";
+                sw.setAttribute("data-room-swatch", entry.id);
+                sw.title = entry.hex.toUpperCase() + " (click to pick)";
 
-                var lbl = el("label", "font-size:11px; color:#cbd5e1;", entry.name);
+                var picker = document.createElement("input");
+                picker.type = "color";
+                picker.className = "lo-hidden-picker";
+                picker.value = entry.hex;
+                picker.setAttribute("data-room-picker", entry.id);
+                picker.setAttribute("aria-label", "Pick " + entry.name + " color");
+                sw.appendChild(picker);
+
+                var lbl = el("label", "");
+                lbl.className = "lo-rc-set-lbl";
                 lbl.setAttribute("for", "loRcInput_" + entry.id);
+                lbl.appendChild(document.createTextNode(entry.name));
+                var swatchName = getRoomSwatchName(entry);
+                if (swatchName !== entry.name) {
+                    var tag = el("span", "", "(" + entry.id + ")");
+                    tag.className = "lo-rc-set-id";
+                    lbl.appendChild(tag);
+                }
 
                 var inp = el("input", "");
                 inp.type = "text";
@@ -1983,36 +2667,107 @@
                 inp.value = entry.hex;
                 inp.setAttribute("data-room-input", entry.id);
 
-                row.appendChild(swatch);
+                row.appendChild(sw);
                 row.appendChild(lbl);
                 row.appendChild(inp);
-                box.appendChild(row);
+                card.appendChild(row);
             });
+            box.appendChild(card);
 
-            var resetRow = el("div", "display:flex; gap:6px; margin-top:2px;");
-            var resetBtn = el("button", "padding:4px 10px; font-size:10px;", "Reset colours to defaults");
-            resetBtn.type = "button";
-            resetBtn.id = "loRcReset";
-            resetBtn.className = "tool-btn secondary";
-            resetRow.appendChild(resetBtn);
-            box.appendChild(resetRow);
+            var foot = el("div", "");
+            foot.className = "lo-rc-foot";
+            var updLbl = el("label", "");
+            updLbl.className = "lo-sub-check";
+            var updCb = document.createElement("input");
+            updCb.type = "checkbox";
+            updCb.id = "loRcUpdateSwatch";
+            updCb.checked = true;
+            updLbl.appendChild(updCb);
+            updLbl.appendChild(document.createTextNode("Update existing swatch color"));
+            foot.appendChild(updLbl);
+            box.appendChild(foot);
 
+            // Multi-gradient swatches manager
+            var gradWrap = el("div", "");
+            gradWrap.id = "loGradSettings";
+            gradWrap.setAttribute("data-ui-scope", "true");
+
+            var wgHead = el("div", "");
+            wgHead.className = "lo-wg-divider";
+            var wgTitle = el("span", "", "Gradient swatches");
+            wgTitle.className = "lo-wg-title";
+
+            var wgActions = el("div", "");
+            wgActions.className = "lo-wg-actions";
+            var wgAdd = el("button", "", "+ Add");
+            wgAdd.type = "button";
+            wgAdd.id = "loGradAddBtn";
+            wgAdd.className = "tool-btn secondary lo-mini-btn";
+            wgAdd.title = "Add a new gradient swatch";
+            var wgReset = el("button", "", "Reset");
+            wgReset.type = "button";
+            wgReset.id = "loGradResetBtn";
+            wgReset.className = "tool-btn secondary lo-mini-btn";
+            wgReset.title = "Reset gradient swatches to defaults";
+            wgActions.appendChild(wgAdd);
+            wgActions.appendChild(wgReset);
+            wgHead.appendChild(wgTitle);
+            wgHead.appendChild(wgActions);
+            gradWrap.appendChild(wgHead);
+
+            var gradCards = el("div", "");
+            gradCards.id = "loGradCards";
+            gradCards.className = "lo-wg-list";
+            gradWrap.appendChild(gradCards);
+
+            var wgFoot = el("div", "margin-top:6px;");
+            wgFoot.className = "lo-rc-foot";
+            var wgUpdLbl = el("label", "");
+            wgUpdLbl.className = "lo-sub-check";
+            var wgUpdCb = document.createElement("input");
+            wgUpdCb.type = "checkbox";
+            wgUpdCb.id = "loGradUpdateChk";
+            wgUpdCb.checked = false;
+            wgUpdLbl.appendChild(wgUpdCb);
+            wgUpdLbl.appendChild(document.createTextNode("Overwrite existing"));
+
+            var wgSyncBtn = el("button", "", "Add All to Swatches");
+            wgSyncBtn.type = "button";
+            wgSyncBtn.className = "tool-btn secondary lo-mini-btn";
+            wgSyncBtn.setAttribute("data-jsx", "jsx/apply_water_gradient.jsx");
+            wgSyncBtn.setAttribute("data-gradient-action", "syncAll");
+            wgSyncBtn.title = "Create/update every gradient swatch above in the active document";
+
+            wgFoot.appendChild(wgUpdLbl);
+            wgFoot.appendChild(wgSyncBtn);
+            gradWrap.appendChild(wgFoot);
+            gradWrap.insertAdjacentHTML("beforeend", feedbackHtml());
+
+            box.appendChild(gradWrap);
             return box;
         }
         function makeIndividualColorsSettings() {
-            var box = el("div", "display:flex; flex-direction:column; gap:8px;");
+            var box = el("div", "display:flex; flex-direction:column; gap:6px;");
             box.id = "loIndColorSettings";
 
-            box.appendChild(el(
-                "div",
-                "font-size:10px; line-height:1.45; color:#9fb0c3;",
-                "All parameters for Apply Individual RGB Colors are read directly from these inputs. Changes save automatically."
-            ));
+            var head = el("div", "");
+            head.className = "lo-ic-head";
+            var hint = el("span", "", "Click swatch to pick · auto-saved");
+            hint.className = "lo-ic-hint";
+            var resetBtn = el("button", "", "Reset");
+            resetBtn.type = "button";
+            resetBtn.id = "loIcReset";
+            resetBtn.className = "tool-btn secondary lo-mini-btn";
+            resetBtn.title = "Reset Individual RGB Colors to defaults";
+            head.appendChild(hint);
+            head.appendChild(resetBtn);
+            box.appendChild(head);
 
-            function makeCheckbox(id, text, checked) {
+            function makeSubCheck(id, text, checked, title) {
                 var lbl = el("label", "");
-                lbl.className = "lo-ic-check";
-                var cb = el("input", "margin:0;");
+                lbl.className = "lo-sub-check";
+                if (title) lbl.title = title;
+                var cb = document.createElement("input");
                 cb.type = "checkbox";
                 cb.id = id;
                 cb.checked = !!checked;
@@ -2021,87 +2776,149 @@
                 return lbl;
             }
 
-            function makeHexRow(rowId, inputId, swatchKey, labelText, hex) {
+            function makeTargetRow(cfgRow) {
                 var row = el("div", "");
-                row.id = rowId;
-                row.className = "lo-ic-hex-row";
+                row.className = "lo-ic-row";
 
-                var sw = el("span", "background-color:" + hex + ";");
-                sw.className = "lo-rc-swatch";
-                sw.setAttribute("data-ic-swatch", swatchKey);
+                var main = el("div", "");
+                main.className = "lo-ic-main";
 
-                var lbl = el("label", "font-size:11px; color:#cbd5e1;", labelText);
-                lbl.setAttribute("for", inputId);
+                var toggle = el("label", "");
+                toggle.className = "lo-ic-toggle";
+                var cb = el("input", "margin:0;");
+                cb.type = "checkbox";
+                cb.id = cfgRow.checkId;
+                cb.checked = !!cfgRow.checked;
+
+                var lblStack = el("span", "");
+                lblStack.className = "lo-ic-lbl";
+                var nameEl = el("span", "", cfgRow.name);
+                nameEl.className = "lo-ic-name";
+                var descEl = el("span", "", cfgRow.desc);
+                descEl.className = "lo-ic-desc";
+                lblStack.appendChild(nameEl);
+                lblStack.appendChild(descEl);
+
+                toggle.appendChild(cb);
+                toggle.appendChild(lblStack);
+
+                var ctl = el("div", "");
+                ctl.id = cfgRow.ctlId;
+                ctl.className = "lo-ic-ctl";
+
+                var sw = el("span", "background-color:" + cfgRow.hex + ";");
+                sw.className = "lo-rc-swatch lo-swatch-picker-wrap";
+                sw.setAttribute("data-ic-swatch", cfgRow.swatchKey);
+                sw.title = cfgRow.hex.toUpperCase() + " (click to pick)";
+
+                var picker = document.createElement("input");
+                picker.type = "color";
+                picker.id = cfgRow.pickerId;
+                picker.className = "lo-hidden-picker";
+                picker.value = cfgRow.hex;
+                picker.setAttribute("aria-label", "Pick " + cfgRow.name + " color");
+                sw.appendChild(picker);
 
                 var inp = el("input", "");
                 inp.type = "text";
-                inp.id = inputId;
-                inp.className = "lo-rc-set-input";
+                inp.id = cfgRow.hexId;
+                inp.className = "lo-rc-set-input lo-ic-input";
                 inp.maxLength = 7;
                 inp.spellcheck = false;
                 inp.autocomplete = "off";
-                inp.value = hex;
+                inp.value = cfgRow.hex;
+                inp.setAttribute("aria-label", cfgRow.name + " hex color");
 
-                row.appendChild(sw);
-                row.appendChild(lbl);
-                row.appendChild(inp);
+                ctl.appendChild(sw);
+                ctl.appendChild(inp);
+
+                main.appendChild(toggle);
+                main.appendChild(ctl);
+                row.appendChild(main);
+
+                if (cfgRow.subEl) row.appendChild(cfgRow.subEl);
                 return row;
             }
 
-            var gText = el("div", "");
-            gText.className = "lo-ic-group";
-            var gTextTitle = el("div", "", "Text (Fill Only)");
-            gTextTitle.className = "lo-ic-title";
-            gText.appendChild(gTextTitle);
-            gText.appendChild(makeCheckbox("loIcApplyText", "Apply Text Fill", DEFAULT_IND_COLORS.applyText));
-            gText.appendChild(makeCheckbox("loIcClearTextStroke", "No Text Stroke", DEFAULT_IND_COLORS.clearTextStroke));
-            gText.appendChild(makeHexRow("loIcTextHexRow", "loIcTextHex", "text", "Text Hex", DEFAULT_IND_COLORS.textHex));
-            box.appendChild(gText);
+            var card = el("div", "");
+            card.className = "lo-ic-card";
 
-            var gFill = el("div", "");
-            gFill.className = "lo-ic-group";
-            var gFillTitle = el("div", "", "Fill (Closed Shapes Only)");
-            gFillTitle.className = "lo-ic-title";
-            gFill.appendChild(gFillTitle);
-            gFill.appendChild(makeCheckbox("loIcApplyFill", "Apply Fill", DEFAULT_IND_COLORS.applyFill));
-            gFill.appendChild(makeHexRow("loIcFillHexRow", "loIcFillHex", "fill", "Fill Hex", DEFAULT_IND_COLORS.fillHex));
-            box.appendChild(gFill);
+            var textSub = el("div", "");
+            textSub.className = "lo-ic-sub";
+            textSub.appendChild(makeSubCheck(
+                "loIcClearTextStroke",
+                "Clear text stroke",
+                DEFAULT_IND_COLORS.clearTextStroke,
+                "Removes stroke from text even if Text fill is unchecked"
+            ));
+            card.appendChild(makeTargetRow({
+                checkId: "loIcApplyText",
+                ctlId: "loIcTextColorCtl",
+                pickerId: "loIcTextPicker",
+                hexId: "loIcTextHex",
+                swatchKey: "text",
+                name: "Text",
+                desc: "fill only",
+                hex: DEFAULT_IND_COLORS.textHex,
+                checked: DEFAULT_IND_COLORS.applyText,
+                subEl: textSub
+            }));
 
-            var gLine = el("div", "");
-            gLine.className = "lo-ic-group";
-            var gLineTitle = el("div", "", "Line (Open Paths Only, No Fill)");
-            gLineTitle.className = "lo-ic-title";
-            gLine.appendChild(gLineTitle);
-            gLine.appendChild(makeCheckbox("loIcApplyLine", "Apply Line", DEFAULT_IND_COLORS.applyLine));
-            gLine.appendChild(makeCheckbox("loIcRoundCapJoin", "Round Cap/Join", DEFAULT_IND_COLORS.roundCapJoin));
-            gLine.appendChild(makeHexRow("loIcLineHexRow", "loIcLineHex", "line", "Line Hex", DEFAULT_IND_COLORS.lineHex));
+            card.appendChild(makeTargetRow({
+                checkId: "loIcApplyFill",
+                ctlId: "loIcFillColorCtl",
+                pickerId: "loIcFillPicker",
+                hexId: "loIcFillHex",
+                swatchKey: "fill",
+                name: "Fill",
+                desc: "closed shapes",
+                hex: DEFAULT_IND_COLORS.fillHex,
+                checked: DEFAULT_IND_COLORS.applyFill
+            }));
 
-            var wRow = el("div", "");
-            wRow.id = "loIcLineWeightRow";
-            wRow.className = "lo-ic-weight-row";
-            var wLbl = el("label", "font-size:11px; color:#cbd5e1;", "Stroke Weight (pt)");
-            wLbl.setAttribute("for", "loIcStrokeWeight");
+            var lineSub = el("div", "");
+            lineSub.id = "loIcLineSubRow";
+            lineSub.className = "lo-ic-sub";
+
+            var wt = el("label", "");
+            wt.className = "lo-ic-wt";
+            wt.setAttribute("for", "loIcStrokeWeight");
+            wt.title = "Stroke weight in points";
+            wt.appendChild(document.createTextNode("Wt"));
             var wInp = el("input", "");
             wInp.type = "text";
             wInp.inputMode = "decimal";
             wInp.id = "loIcStrokeWeight";
-            wInp.className = "lo-rc-set-input";
+            wInp.className = "lo-rc-set-input lo-ic-wt-input";
             wInp.autocomplete = "off";
             wInp.value = String(DEFAULT_IND_COLORS.strokeWeight);
-            wRow.appendChild(wLbl);
-            wRow.appendChild(wInp);
-            gLine.appendChild(wRow);
-            
-            box.appendChild(gLine);
+            wt.appendChild(wInp);
+            var unit = el("span", "", "pt");
+            unit.className = "lo-ic-unit";
+            wt.appendChild(unit);
 
-            var resetRow = el("div", "display:flex; gap:6px; margin-top:2px;");
-            var resetBtn = el("button", "padding:4px 10px; font-size:10px;", "Reset to defaults");
-            resetBtn.type = "button";
-            resetBtn.id = "loIcReset";
-            resetBtn.className = "tool-btn secondary";
-            resetRow.appendChild(resetBtn);
-            box.appendChild(resetRow);
+            lineSub.appendChild(wt);
+            lineSub.appendChild(makeSubCheck(
+                "loIcRoundCapJoin",
+                "Round cap/join",
+                DEFAULT_IND_COLORS.roundCapJoin,
+                "Applies round stroke caps and joins"
+            ));
 
+            card.appendChild(makeTargetRow({
+                checkId: "loIcApplyLine",
+                ctlId: "loIcLineColorCtl",
+                pickerId: "loIcLinePicker",
+                hexId: "loIcLineHex",
+                swatchKey: "line",
+                name: "Line",
+                desc: "open paths · no fill",
+                hex: DEFAULT_IND_COLORS.lineHex,
+                checked: DEFAULT_IND_COLORS.applyLine,
+                subEl: lineSub
+            }));
+
+            box.appendChild(card);
             return box;
         }
 
@@ -2176,6 +2993,7 @@
     bindLibraries(panelRoot);
     bindGraphicOptions(panelRoot);
     bindRoomColorPalette(panelRoot);
+    bindGradientSwatches(panelRoot);
     bindIndividualColors(panelRoot);
     bindScaleCalculator(panelRoot);
     bindJsxButtons(panelRoot, function (btn, jsxPath) {
@@ -2196,12 +3014,22 @@
             var roomId = btn.getAttribute("data-room-id") || "";
             var entry = getRoomColorById(roomId);
             if (entry) {
+                p.roomColorId = entry.id;
                 p.roomColorName = entry.name;
+                p.roomSwatchName = entry.swatchName;
                 p.roomColorHex = entry.hex;
                 p.colorHex = entry.hex;
+                p.updateExistingSwatch = loadRcUpdateExisting();
             }
         }
+        if (/apply_water_gradient\.jsx$/i.test(String(jsxPath || ""))) {
+            p.gradientAction = btn.getAttribute("data-gradient-action") || "apply";
+            p.gradientId = btn.getAttribute("data-gradient-id") || "";
+        }
         p.individualColors = getIndividualColorsPayload(panelRoot);
+        p.gradientSwatches = getGradientSwatchesPayload(panelRoot);
+        p.gradientUpdateExisting = loadGradientUpdateExisting();
+        p.waterGradient = p.gradientSwatches.length ? p.gradientSwatches[0] : null;
         return p;
     });
 })();
