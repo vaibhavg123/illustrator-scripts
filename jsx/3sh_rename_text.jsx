@@ -81,16 +81,24 @@
 
         STEP = "reading text";
         var group = {}, coll = doc.textFrames, total = coll.length;
-        group[NAME.small] = "small"; group[NAME.rooms] = "rooms"; group[NAME.rooms2] = "rooms2"; group[NAME.ceiling] = "ceiling";
+        group[NAME.small] = "small";
+        group[NAME.rooms] = "rooms";
+        group[NAME.rooms2] = "rooms2";
+        group[NAME.ceiling] = "ceiling";
+        group[NAME.dimensions] = "dimensions";
+
         var jobs = [];
         for (i = 0; i < total; i++) {
             try {
                 var tf = coll[i], kind = group[tf.layer.name];
                 if (!kind) continue;
-                var raw = tf.contents, n = norm(raw), u = "$" + n.toUpperCase(), lib = LIB[kind].whole;
-                var rep = lib.hasOwnProperty(u) ? lib[u].rep : "";
+                var raw = tf.contents;
+                if (!raw || raw.length > CFG.MAX_LEN) continue;
+                var n = norm(raw), u = "$" + n.toUpperCase();
+                var whole = (LIB[kind] && LIB[kind].whole) ? LIB[kind].whole : {};
+                var rep = whole.hasOwnProperty(u) ? whole[u].rep : "";
                 var text = rep ? styled(n, rep) : (kind === "ceiling" ? clg(raw) : raw);
-                if (norm(text) !== n) jobs.push({ tf: tf, text: text });
+                if (norm(text) !== n && text !== raw) jobs.push({ tf: tf, text: text });
             } catch (err) {}
         }
 
@@ -108,7 +116,9 @@
             for (i = 0; i < jobs.length; i++) {
                 if (changed >= CFG.BATCH_SIZE || new Date().getTime() - start > CFG.MAX_SECONDS * 1000) { remaining = jobs.length - i; break; }
                 try {
-                    var job = jobs[i], lk = job.tf.locked;
+                    var job = jobs[i];
+                    if (!job.tf || job.tf.contents === job.text) continue;
+                    var lk = job.tf.locked;
                     if (lk) job.tf.locked = false;
                     job.tf.contents = job.text;
                     if (job.tf2) job.tf2.remove();
