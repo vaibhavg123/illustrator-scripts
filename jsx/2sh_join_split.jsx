@@ -42,6 +42,12 @@
     ];
     function any(list, s) { for (var i = 0; i < list.length; i++) if (list[i].test(s)) return true; return false; }
 
+    function isAlreadyJoined(t, kind) {
+        if (kind === "ceiling" && any(CEIL, t)) return true;
+        if (kind === "dimensions" && any(DIMS, t)) return true;
+        return false;
+    }
+
     function main() {
         if (!app.documents.length) return reply(false, "Open a document first.");
         var doc = app.activeDocument, T0 = new Date().getTime();
@@ -81,7 +87,12 @@
 
         STEP = "reading text";
         var group = {}, coll = doc.textFrames, total = coll.length;
-        group[NAME.small] = "small"; group[NAME.rooms] = "rooms"; group[NAME.rooms2] = "rooms2"; group[NAME.ceiling] = "ceiling";
+        group[NAME.small] = "small";
+        group[NAME.rooms] = "rooms";
+        group[NAME.rooms2] = "rooms2";
+        group[NAME.ceiling] = "ceiling";
+        group[NAME.dimensions] = "dimensions";
+
         var jobs = [];
         var words = [], heights = [], buckets = {};
         function box(tf, s) { var r = tf.geometricBounds; return { tf: tf, s: s, l: r[0], t: r[1], r: r[2], b: r[3], used: false }; }
@@ -89,8 +100,11 @@
             try {
                 var tf = coll[i], kind = group[tf.layer.name];
                 if (!kind) continue;
-                var t = norm(tf.contents), u = "$" + t.toUpperCase();
-                if (LIB[kind].whole.hasOwnProperty(u)) continue;
+                var raw = tf.contents;
+                if (!raw || raw.length > CFG.MAX_LEN) continue;
+                var t = norm(raw), u = "$" + t.toUpperCase();
+                if (!LIB[kind]) continue;
+                if (LIB[kind].whole.hasOwnProperty(u) || isAlreadyJoined(t, kind)) continue;
                 if (kind === "ceiling" && WORD.test(t)) { words.push(box(tf, t)); continue; }
                 if (kind === "ceiling" && HEIGHT.test(t)) { heights.push(box(tf, t)); continue; }
                 if (!LIB[kind].part.hasOwnProperty(u)) continue;
@@ -161,10 +175,14 @@
             for (i = 0; i < jobs.length; i++) {
                 if (changed >= CFG.BATCH_SIZE || new Date().getTime() - start > CFG.MAX_SECONDS * 1000) { remaining = jobs.length - i; break; }
                 try {
-                    var job = jobs[i], lk = job.tf.locked;
+                    var job = jobs[i];
+                    if (!job.tf || job.tf.contents === job.text) continue;
+                    var lk = job.tf.locked;
                     if (lk) job.tf.locked = false;
                     job.tf.contents = job.text;
-                    if (job.tf2) job.tf2.remove();
+                    if (job.tf2) {
+                        try { job.tf2.remove(); } catch (eRem) {}
+                    }
                     if (lk) job.tf.locked = true;
                     changed++;
                 } catch (e2) { failed++; }
