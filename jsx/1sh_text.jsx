@@ -124,10 +124,9 @@
         // ---------- read and match (changes nothing) ----------
         STEP = "reading text";
         mark("reading text");
+        // Allow re-evaluating already processed layers: Room Names 2, Dimensions, Room Names, Small
         var skip = {};
-        skip[NAME.small] = skip[NAME.rooms] = skip[NAME.rooms2] = skip[NAME.ceiling] = true;
-
-        for (i = 0; i < rules.length; i++) skip[rules[i].layer] = true;
+        skip[NAME.ceiling] = true;
 
         var jobs = [], words2 = [], heights = [], buckets = {}, empty = 0;
         function box(tf, s) { var r = tf.geometricBounds; return { tf: tf, s: s, l: r[0], t: r[1], r: r[2], b: r[3], used: false }; }
@@ -250,7 +249,7 @@
                 if (one.tf2) moves.push({ tf: one.tf2, layer: NAME[one.target] });
                 continue;
             }
-            if (!rules.length || one.tf.layer.name === NAME.dimensions) continue;
+            if (!rules.length) continue;
             var upper = String(one.s).toUpperCase();
             for (j = 0; j < rules.length; j++) {
                 if (contains(upper, rules[j].word)) { moves.push({ tf: one.tf, layer: rules[j].layer }); partial++; break; }
@@ -318,7 +317,7 @@
                     var item = job.tf, did = false, lk = item.locked;
                     if (lk) item.locked = false;
                     var layer = getLayer(job.layer);
-                    if (item.parent !== layer && !cropped(item)) {
+                    if (item.layer !== layer && !cropped(item)) {
                         item.move(layer, ElementPlacement.PLACEATEND);
                         did = true;
                     }
