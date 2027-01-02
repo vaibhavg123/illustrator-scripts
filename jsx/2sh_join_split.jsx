@@ -1,5 +1,6 @@
 #target illustrator
 // join_sh_text_clean.jsx - joins split labels on the sorted layers. Run until remaining = 0.
+    
 (function () {
     var CFG = {
         BATCH_SIZE: 300,      // max texts changed per run
